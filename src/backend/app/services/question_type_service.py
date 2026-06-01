@@ -225,6 +225,10 @@ class QuestionTypeClassifier:
             matched = self._match_keywords(processed_question, keywords)
             if matched:
                 type_matches[qtype] = matched
+
+        # 具名 Service 职责问法比通用“请说明”更具体，应优先走服务说明语义。
+        if self._is_named_service_responsibility(processed_question):
+            type_matches.setdefault(QuestionType.MODULE_SUMMARY, []).append("named service responsibility")
         
         # 根据优先级选择类型
         selected_type, matched_keywords = self._select_by_priority(type_matches)
@@ -256,6 +260,13 @@ class QuestionTypeClassifier:
         # 去除多余空白
         processed = re.sub(r'\s+', ' ', processed).strip()
         return processed
+
+    def _is_named_service_responsibility(self, question: str) -> bool:
+        """识别包含具名 Service 和职责词的服务说明问题。"""
+        return bool(
+            re.search(r"\b[a-z][a-z0-9_]*service\b", question)
+            and re.search(r"职责|负责|作用|功能|responsibilit(?:y|ies)|purpose", question)
+        )
     
     def _match_keywords(self, question: str, keywords: List[str]) -> List[str]:
         """
