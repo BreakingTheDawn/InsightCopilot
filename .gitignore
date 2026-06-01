@@ -1,0 +1,210 @@
+# ========================================
+# Project Insight Copilot v0.2
+# Git 忽略文件
+# ========================================
+
+# ========================================
+# 操作系统文件
+# ========================================
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# macOS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Icon?
+
+# Linux
+*~
+.directory
+
+# ========================================
+# 编辑器和 IDE 文件
+# ========================================
+# VS Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains IDEs (PyCharm, WebStorm, etc.)
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Sublime Text
+*.sublime-workspace
+*.sublime-project
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list
+tramp
+
+# ========================================
+# 环境变量和配置
+# ========================================
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.local
+
+# 密钥文件
+*.pem
+*.key
+*.cert
+secrets.json
+credentials.json
+
+# ========================================
+# 前端项目 (Next.js / React)
+# ========================================
+# 依赖目录
+src/frontend/node_modules/
+
+# 构建输出
+src/frontend/.next/
+src/frontend/out/
+src/frontend/dist/
+src/frontend/build/
+
+# 日志文件
+src/frontend/npm-debug.log*
+src/frontend/yarn-debug.log*
+src/frontend/yarn-error.log*
+src/frontend/.pnpm-debug.log*
+
+# 缓存
+src/frontend/.eslintcache
+src/frontend/.stylelintcache
+src/frontend/.parcel-cache/
+
+# 测试覆盖率
+src/frontend/coverage/
+src/frontend/*.lcov
+
+# 临时文件
+src/frontend/.env*.local
+src/frontend/vercel.json
+src/frontend/.vercel
+
+# ========================================
+# 后端项目 (Python / FastAPI)
+# ========================================
+# Python 字节码
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 虚拟环境
+src/backend/venv/
+src/backend/venv.bak/
+src/backend/env/
+src/backend/.venv/
+src/backend/.env/
+src/backend/env.bak/
+
+# 依赖管理
+src/backend/Pipfile.lock
+src/backend/poetry.lock
+
+# 构建输出
+src/backend/dist/
+src/backend/build/
+src/backend/*.egg-info/
+src/backend/.eggs/
+*.egg
+
+# 测试
+src/backend/.pytest_cache/
+src/backend/htmlcov/
+src/backend/.tox/
+src/backend/.coverage
+src/backend/.coverage.*
+src/backend/coverage.xml
+src/backend/*.cover
+src/backend/.hypothesis/
+
+# 日志文件
+src/backend/logs/
+src/backend/*.log
+
+# 数据库
+src/backend/*.db
+src/backend/*.sqlite
+src/backend/*.sqlite3
+
+# 向量数据库
+src/backend/chroma/
+src/backend/.chroma/
+src/backend/vector_store/
+
+# 文件上传存储
+src/backend/uploads/
+src/backend/storage/
+src/backend/temp/
+
+# 缓存
+src/backend/.mypy_cache/
+src/backend/.pytype/
+src/backend/cython_debug/
+
+# 本地配置
+src/backend/local_settings.py
+src/backend/production_settings.py
+
+# ========================================
+# 项目通用
+# ========================================
+# 临时文件
+tmp/
+temp/
+*.tmp
+*.temp
+
+# 大文件（如果不需要版本控制）
+# *.zip
+# *.tar.gz
+# *.rar
+
+# 编辑器备份
+*.bak
+*.backup
+*.old
+
+# 本地笔记（如果有）
+# local_notes/
+# scratchpad.md
+
+# ========================================
+# Local runtime data and generated outputs
+# ========================================
+/data/
+src/backend/data/
+src/backend/e2e_test_output.txt
+src/backend/e2e_test_data/e2e_test_results.json
+
+# Isolated Git worktrees used during implementation
+/.worktrees/
