@@ -37,6 +37,15 @@ import {
 // API 基础 URL
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+// Agent 类型与后端路由的显式映射，未知值保持原样交由后端处理。
+const AGENT_ROUTE_PATHS: Record<AgentRunType, string> = {
+  call_chain_analysis: "call-chain",
+  project_overview: "project-overview",
+  question_roadmap: "question-roadmap",
+  risk_handover_check: "risk-handover-check",
+  material_health_check: "health-check",
+};
+
 // ----------------------------------------
 // 通用请求处理
 // ----------------------------------------
@@ -655,9 +664,8 @@ export async function createAgentTask(
   input?: Record<string, unknown>,
   options?: FetchOptions
 ): Promise<AgentRunCreateResponse> {
-  const urlPath = agentType.includes("-") 
-    ? agentType 
-    : agentType.replace(/_/g, "-");
+  // 仅转换已知 Agent 类型，避免把扩展任务机械改写成不存在的路由。
+  const urlPath = AGENT_ROUTE_PATHS[agentType as AgentRunType] ?? agentType;
   
   const response = await fetch(
     `${API_BASE_URL}/api/projects/${projectId}/agents/${urlPath}`,
