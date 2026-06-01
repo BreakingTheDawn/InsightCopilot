@@ -140,8 +140,8 @@ class QuestionRoadmapResult:
     material_health_score: Optional[int] = None
     # 是否有健康度警告
     has_health_warning: bool = False
-    # 健康度警告消息
-    health_warning_message: str = ""
+    # 前端展示的健康度警告
+    health_warning: str = ""
     # 总 Token 消耗
     total_tokens: int = 0
     # 检索到的片段数
@@ -616,7 +616,7 @@ class QuestionRoadmapAgentService:
             # 检查是否需要警告
             if self._health_report.health_score < 60:
                 roadmap_result.has_health_warning = True
-                roadmap_result.health_warning_message = (
+                roadmap_result.health_warning = (
                     f"当前资料健康度为 {self._health_report.health_score}/100，"
                     f"生成的追问路线仅供初步参考。建议补充关键资料后重新生成，以获得更精准的追问指导。"
                 )
@@ -1043,7 +1043,7 @@ Output your response as a single JSON object. Do NOT include any text outside th
             "confidence_level": result.confidence_level,
             "material_health_score": result.material_health_score,
             "has_health_warning": result.has_health_warning,
-            "health_warning_message": result.health_warning_message,
+            "health_warning": result.health_warning,
 
             # 元数据
             "total_tokens": result.total_tokens,

@@ -200,7 +200,7 @@ class TestOverviewResult:
         assert result.confidence_level == "high"
         assert result.material_health_score is None
         assert result.has_health_warning is False
-        assert result.health_warning_message == ""
+        assert result.health_warning == ""
         assert result.total_tokens == 0
         assert result.retrieval_chunk_count == 0
         assert result.evidence_level == "strong"
@@ -389,6 +389,30 @@ class TestOverviewAgentService:
         assert output_dict["core_modules"][0]["name"] == "API 层"
         assert output_dict["core_modules"][0]["evidence_level"] == "confirmed"
 
+    @pytest.mark.asyncio
+    async def test_low_health_output_uses_frontend_health_warning_field(self):
+        """
+        低健康度输出使用前端消费的 health_warning 字段
+        """
+        service = OverviewAgentService(MagicMock(), TEST_PROJECT_ID)
+        service._health_report = create_mock_health_report(score=50)
+        service._citations = [{"file_name": "README.md", "snippet": "project context"}]
+        service._llm_service = MagicMock()
+        service._llm_service.chat = AsyncMock(
+            return_value=MagicMock(
+                success=True,
+                content=create_mock_llm_response(),
+                total_tokens=12,
+            )
+        )
+
+        # 先触发低健康度警告，再验证对外输出字段。
+        result, _ = await service.generate_overview()
+        output_dict = service._overview_result_to_dict(result)
+
+        assert output_dict["health_warning"]
+        assert "health_warning_message" not in output_dict
+
 
 class TestAgentExecutorFactory:
     """
@@ -496,7 +520,7 @@ class TestOverviewIntegration:
         assert "evidence_level" in output_dict
         assert "material_health_score" in output_dict
         assert "has_health_warning" in output_dict
-        assert "health_warning_message" in output_dict
+        assert "health_warning" in output_dict
         
         # 验证元数据字段
         assert "total_tokens" in output_dict
