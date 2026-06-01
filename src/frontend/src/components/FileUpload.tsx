@@ -3,7 +3,7 @@
 // 文件上传组件
 // ========================================
 // 支持拖拽和点击上传，支持批量上传
-// 只允许上传 .md, .txt, .pdf, .docx 格式的文件
+// 允许上传文档与文本源码格式的文件
 // ========================================
 
 "use client";
@@ -19,12 +19,19 @@ interface FileUploadProps {
 }
 
 // 允许的文件类型
-const ALLOWED_EXTENSIONS = [".md", ".txt", ".pdf", ".docx"];
-const ALLOWED_TYPES = [
-  "text/markdown",
-  "text/plain",
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+const ALLOWED_EXTENSIONS = [
+  ".md",
+  ".txt",
+  ".pdf",
+  ".docx",
+  ".py",
+  ".js",
+  ".ts",
+  ".tsx",
+  ".jsx",
+  ".json",
+  ".yaml",
+  ".yml",
 ];
 
 export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUploadProps) {
@@ -47,18 +54,9 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
   // 验证文件类型
   // ========================================
   const isAllowedFile = useCallback((file: File): boolean => {
-    // 检查文件扩展名
+    // 以扩展名为准，与后端上传契约保持一致
     const ext = file.name.toLowerCase().substring(file.name.lastIndexOf("."));
-    if (ALLOWED_EXTENSIONS.includes(ext)) {
-      return true;
-    }
-    
-    // 检查 MIME 类型
-    if (ALLOWED_TYPES.includes(file.type)) {
-      return true;
-    }
-    
-    return false;
+    return ALLOWED_EXTENSIONS.includes(ext);
   }, []);
 
   // ========================================
@@ -245,7 +243,7 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".md,.txt,.pdf,.docx"
+          accept={ALLOWED_EXTENSIONS.join(",")}
           onChange={handleFileInputChange}
           className="hidden"
         />

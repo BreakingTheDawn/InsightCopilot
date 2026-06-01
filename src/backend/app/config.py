@@ -45,6 +45,23 @@ class Settings(BaseSettings):
     # ----------------------------------------
     UPLOAD_DIR: str = Field(default="./data/uploads", description="上传文件存储目录")
     MAX_FILE_SIZE_MB: int = Field(default=50, description="单个文件最大大小（MB）")
+    ALLOWED_FILE_TYPES: List[str] = Field(
+        default_factory=lambda: [
+            ".md",
+            ".txt",
+            ".pdf",
+            ".docx",
+            ".py",
+            ".js",
+            ".ts",
+            ".tsx",
+            ".jsx",
+            ".json",
+            ".yaml",
+            ".yml",
+        ],
+        description="允许上传的文件扩展名",
+    )
 
     # ========================================
     # 大模型配置（统一接口）
@@ -263,6 +280,7 @@ class Settings(BaseSettings):
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "case_sensitive": True,
+        "extra": "ignore",
     }
 
 

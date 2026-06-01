@@ -42,19 +42,16 @@ settings = get_settings()
 # 创建路由
 router = APIRouter()
 
-# 支持的文件类型
-ALLOWED_EXTENSIONS = {".md", ".txt", ".pdf", ".docx"}
-ALLOWED_CONTENT_TYPES = {
-    "text/markdown",
-    "text/plain",
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-}
-
-
 # ========================================
 # 辅助函数
 # ========================================
+
+def _get_allowed_extensions() -> List[str]:
+    """
+    从配置读取允许上传的文件扩展名
+    """
+    return [extension.lower() for extension in settings.ALLOWED_FILE_TYPES]
+
 
 def _get_file_extension(filename: str) -> str:
     """
@@ -74,27 +71,9 @@ def _is_allowed_file(filename: str, content_type: Optional[str] = None) -> bool:
     返回：
     - 是否允许上传
     """
-    # 检查文件扩展名
+    # 以扩展名为准，避免浏览器 MIME 类型差异导致契约不一致
     ext = _get_file_extension(filename)
-    if ext not in ALLOWED_EXTENSIONS:
-        return False
-    
-    # 检查 MIME 类型（如果提供）
-    if content_type:
-        # 允许常见的 MIME 类型映射
-        ext_to_content_type = {
-            ".md": ["text/markdown", "text/plain"],
-            ".txt": ["text/plain"],
-            ".pdf": ["application/pdf"],
-            ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-        }
-        
-        allowed_types = ext_to_content_type.get(ext, [])
-        if content_type not in allowed_types and content_type != "application/octet-stream":
-            # 某些客户端可能发送 application/octet-stream，放宽检查
-            pass
-    
-    return True
+    return ext in _get_allowed_extensions()
 
 
 def _get_file_type_from_extension(filename: str) -> Optional[str]:
@@ -102,16 +81,12 @@ def _get_file_type_from_extension(filename: str) -> Optional[str]:
     从文件扩展名推断文件类型
     
     返回：
-    - md, txt, pdf, docx 或 None
+    - 配置允许的扩展名（不含点号）或 None
     """
     ext = _get_file_extension(filename)
-    ext_to_type = {
-        ".md": "md",
-        ".txt": "txt",
-        ".pdf": "pdf",
-        ".docx": "docx",
-    }
-    return ext_to_type.get(ext)
+    if ext not in _get_allowed_extensions():
+        return None
+    return ext.lstrip(".")
 
 
 def _ensure_upload_dir(project_id: str) -> str:
@@ -180,7 +155,7 @@ async def _get_project_or_404(
     response_model=FileUploadResponse,
     status_code=status.HTTP_201_CREATED,
     summary="上传文件",
-    description="上传文件到指定项目，支持 .md, .txt, .pdf, .docx 格式"
+    description="上传文件到指定项目，支持配置允许的文档与文本源码格式"
 )
 async def upload_file(
     project_id: str,
@@ -198,6 +173,7 @@ async def upload_file(
     - .txt - 纯文本
     - .pdf - PDF 文档
     - .docx - Word 文档
+    - 文本源码 - .py, .js, .ts, .tsx, .jsx, .json, .yaml, .yml
     
     返回上传的文件信息
     """
@@ -215,7 +191,7 @@ async def upload_file(
     if not _is_allowed_file(file.filename, file.content_type):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"不支持的文件类型。仅支持: {', '.join(ALLOWED_EXTENSIONS)}"
+            detail=f"不支持的文件类型。仅支持: {', '.join(_get_allowed_extensions())}"
         )
     
     # 读取文件内容并检查大小

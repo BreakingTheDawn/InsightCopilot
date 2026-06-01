@@ -2,7 +2,7 @@
 # Project Insight Copilot v0.2
 # 文档解析服务
 # ========================================
-# 支持的文件类型：.md, .txt, .pdf, .docx
+# 支持的文件类型：文档与文本源码
 # 统一输出：纯文本内容 + 元数据
 # ========================================
 
@@ -36,6 +36,20 @@ try:
     HAS_MARKDOWN = True
 except ImportError:
     HAS_MARKDOWN = False
+
+
+# 文本源码统一复用安全文本读取逻辑
+TEXT_SOURCE_EXTENSIONS = [
+    ".txt",
+    ".py",
+    ".js",
+    ".ts",
+    ".tsx",
+    ".jsx",
+    ".json",
+    ".yaml",
+    ".yml",
+]
 
 
 @dataclass
@@ -94,12 +108,12 @@ class BaseParser(ABC):
 
 class TxtParser(BaseParser):
     """
-    纯文本文件解析器
+    纯文本和文本源码解析器
     """
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".txt"]
+        return list(TEXT_SOURCE_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         try:
@@ -109,11 +123,13 @@ class TxtParser(BaseParser):
             # 将连续 3 个以上换行符替换为 2 个
             content = re.sub(r'\n{3,}', '\n\n', content)
             
+            file_type = os.path.splitext(file_path)[1].lower().lstrip(".") or "txt"
+
             return ParseResult(
                 success=True,
                 content=content,
                 metadata={
-                    "file_type": "txt",
+                    "file_type": file_type,
                     "encoding_detected": "utf-8/gbk",
                 }
             )
