@@ -492,6 +492,7 @@ export function CallChainResult({
             ))}
           </div>
         </section>
+        )}
 
         {/* ======================================== */}
         {/* 3. Inferred Call Steps */}
@@ -515,6 +516,7 @@ export function CallChainResult({
             ))}
           </div>
         </section>
+        )}
 
         {/* ======================================== */}
         {/* 4. Unknown Steps */}
@@ -561,6 +563,7 @@ export function CallChainResult({
             </ul>
           </div>
         </section>
+        )}
 
         {/* ======================================== */}
         {/* 5. 涉及文件 */}
@@ -584,6 +587,7 @@ export function CallChainResult({
             ))}
           </div>
         </section>
+        )}
 
         {/* ======================================== */}
         {/* 6. 缺失资料 */}
@@ -630,6 +634,7 @@ export function CallChainResult({
             </ul>
           </div>
         </section>
+        )}
 
         {/* ======================================== */}
         {/* 7. 建议下一步追问 */}
@@ -707,6 +712,7 @@ export function CallChainResult({
             })}
           </div>
         </section>
+        )}
 
         {/* ======================================== */}
         {/* 建议补充资料 */}
@@ -750,6 +756,7 @@ export function CallChainResult({
             </ul>
           </div>
         </section>
+        )}
 
         {/* ======================================== */}
         {/* 引用来源 */}
