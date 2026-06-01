@@ -13,6 +13,7 @@ from typing import Dict, Any, Optional
 from uuid import uuid4
 
 from app.main import app
+from app.database import get_db
 from app.models.project import Project
 from app.models.agent_run import AgentRun, AgentRunStatus, AgentType
 from app.services.risk_handover_agent_service import (
@@ -211,32 +212,35 @@ class TestRiskHandoverAPI:
         async def override_get_db():
             yield mock_db
         
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
-            async with AsyncClient(
-                transport=ASGITransport(app=app),
-                base_url="http://testserver"
-            ) as client:
-                # 调用 API（使用便捷路由）
-                response = await client.post(
-                    f"/api/projects/{TEST_PROJECT_ID}/agents/risk-handover-check",
-                    json={"input": {}}
-                )
-                
-                # 验证响应状态码（应该是 201 或 202）
-                assert response.status_code in [201, 202], f"预期 201/202，实际 {response.status_code}: {response.text}"
-                
-                # 验证响应包含必要字段
-                data = response.json()
-                assert "run_id" in data, "响应应包含 run_id"
-                assert "status" in data, "响应应包含 status"
-                print(f"✓ API 路由测试通过，run_id: {data.get('run_id')}")
+            mock_run = create_mock_agent_run()
+            with patch("app.api.agents.create_agent_run", new_callable=AsyncMock, return_value=mock_run):
+                with patch("app.api.agents._execute_agent_background", new_callable=AsyncMock):
+                    async with AsyncClient(
+                        transport=ASGITransport(app=app),
+                        base_url="http://testserver"
+                    ) as client:
+                        # 调用 API（使用便捷路由）
+                        response = await client.post(
+                            f"/api/projects/{TEST_PROJECT_ID}/agents/risk-handover-check",
+                            json={"input": {}}
+                        )
+
+                        # 验证响应状态码（应该是 201 或 202）
+                        assert response.status_code in [201, 202], f"预期 201/202，实际 {response.status_code}: {response.text}"
+
+                        # 验证响应包含必要字段
+                        data = response.json()
+                        assert data["id"] == mock_run.id, "响应应包含任务 id"
+                        assert "status" in data, "响应应包含 status"
+                        print(f"✓ API 路由测试通过，id: {data.get('id')}")
                 
         finally:
             # 恢复原始依赖
-            if "get_db" in app.dependency_overrides:
-                del app.dependency_overrides["get_db"]
+            if get_db in app.dependency_overrides:
+                del app.dependency_overrides[get_db]
     
     # ========================================
     # 测试 AgentType 枚举包含 RISK_HANDOVER_CHECK
@@ -354,17 +358,12 @@ class TestRiskHandoverAPI:
         """
         # 创建模拟依赖
         mock_db = MagicMock()
-        mock_project = create_mock_project()
-        mock_llm_service = MagicMock()
-        mock_rag_service = MagicMock()
         
         try:
             # 实例化服务
             service = RiskHandoverAgentService(
                 db=mock_db,
-                project=mock_project,
-                llm_service=mock_llm_service,
-                rag_service=mock_rag_service
+                project_id=TEST_PROJECT_ID,
             )
             
             assert service is not None, "服务应成功实例化"

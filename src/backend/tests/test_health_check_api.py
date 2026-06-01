@@ -12,6 +12,7 @@ from typing import List, Dict, Any, Optional
 from uuid import uuid4
 
 from app.main import app
+from app.database import get_db
 from app.models.project import Project
 from app.models.file_asset import FileAsset
 from app.models.material_health_report import MaterialHealthReport
@@ -99,7 +100,7 @@ def mock_db_session():
     mock_result.scalar.return_value = 1  # 文件数量
     mock_result.scalar_one_or_none.return_value = create_mock_project()
     
-    mock_db.execute.return_value = mock_result
+    mock_db.execute = AsyncMock(return_value=mock_result)
     mock_db.commit = AsyncMock()
     mock_db.refresh = AsyncMock()
     mock_db.add = MagicMock()
@@ -116,7 +117,7 @@ def test_client(mock_db_session):
     async def override_get_db():
         yield mock_db_session
     
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     yield AsyncClient(
         transport=ASGITransport(app=app),
@@ -124,8 +125,8 @@ def test_client(mock_db_session):
     )
     
     # 清理
-    if "get_db" in app.dependency_overrides:
-        del app.dependency_overrides["get_db"]
+    if get_db in app.dependency_overrides:
+        del app.dependency_overrides[get_db]
 
 
 # ========================================
@@ -146,7 +147,7 @@ async def test_post_health_check_project_not_found():
     # 模拟项目不存在
     mock_result = MagicMock()
     mock_result.scalar_one_or_none.return_value = None
-    mock_db.execute.return_value = mock_result
+    mock_db.execute = AsyncMock(return_value=mock_result)
     
     async def override_get_db():
         yield mock_db
@@ -155,7 +156,7 @@ async def test_post_health_check_project_not_found():
     original_overrides = app.dependency_overrides.copy()
     
     # 覆盖依赖
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(
@@ -213,7 +214,7 @@ async def test_post_health_check_no_files():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(
@@ -252,38 +253,30 @@ async def test_get_latest_report_no_report():
     mock_project_result = MagicMock()
     mock_project_result.scalar_one_or_none.return_value = create_mock_project()
     
-    # 模拟没有报告
-    mock_report_result = MagicMock()
-    mock_report_result.scalar_one_or_none.return_value = None
-    
-    def mock_execute(query):
-        if "MaterialHealthReport" in str(query):
-            return mock_report_result
-        return mock_project_result
-    
-    mock_db.execute = AsyncMock(side_effect=mock_execute)
+    mock_db.execute = AsyncMock(return_value=mock_project_result)
     
     async def override_get_db():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app),
-            base_url="http://testserver"
-        ) as client:
-            response = await client.get(
-                f"/api/projects/{TEST_PROJECT_ID}/health-report/latest"
-            )
-            
-            assert response.status_code == 404
-            assert "没有健康度报告" in response.json().get("detail", "")
-            
-            print(f"\n=== 测试用例 3：没有健康度报告 ===")
-            print(f"响应状态码: {response.status_code}")
-            print(f"响应内容: {response.json()}")
+        with patch("app.api.health_check.get_latest_report", new_callable=AsyncMock, return_value=None):
+            async with AsyncClient(
+                transport=ASGITransport(app=app),
+                base_url="http://testserver"
+            ) as client:
+                response = await client.get(
+                    f"/api/projects/{TEST_PROJECT_ID}/health-report/latest"
+                )
+
+                assert response.status_code == 404
+                assert "没有健康度报告" in response.json().get("detail", "")
+
+                print(f"\n=== 测试用例 3：没有健康度报告 ===")
+                print(f"响应状态码: {response.status_code}")
+                print(f"响应内容: {response.json()}")
     finally:
         app.dependency_overrides = original_overrides
 
@@ -305,13 +298,13 @@ async def test_get_latest_report_project_not_found():
     # 模拟项目不存在
     mock_result = MagicMock()
     mock_result.scalar_one_or_none.return_value = None
-    mock_db.execute.return_value = mock_result
+    mock_db.execute = AsyncMock(return_value=mock_result)
     
     async def override_get_db():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(
@@ -436,7 +429,7 @@ async def test_health_check_integration():
                     yield mock_db
                 
                 original_overrides = app.dependency_overrides.copy()
-                app.dependency_overrides["get_db"] = override_get_db
+                app.dependency_overrides[get_db] = override_get_db
                 
                 try:
                     async with AsyncClient(

@@ -13,6 +13,7 @@ from typing import List, Dict, Any, Optional
 from uuid import uuid4
 
 from app.main import app
+from app.database import get_db
 from app.models.project import Project
 from app.models.agent_run import AgentRun, AgentRunStatus, AgentType
 from app.services.call_chain_agent_service import CallChainAgentService
@@ -92,29 +93,32 @@ class TestCallChainAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
-            async with AsyncClient(
-                transport=ASGITransport(app=app),
-                base_url="http://testserver"
-            ) as client:
-                # 使用便捷路由
-                response = await client.post(
-                    f"/api/projects/{TEST_PROJECT_ID}/agents/call-chain",
-                    json={"input": {"question": "用户登录的调用链是什么？"}}
-                )
-                
-                print(f"\n=== 测试用例：创建调用链任务成功 ===")
-                print(f"响应状态码: {response.status_code}")
-                print(f"响应内容: {response.json()}")
-                
-                # 验证响应结构
-                assert response.status_code == 201
-                response_data = response.json()
-                assert "run_id" in response_data
-                assert "status" in response_data
-                assert "progress_message" in response_data
+            mock_run = create_mock_agent_run()
+            with patch("app.api.agents.create_agent_run", new_callable=AsyncMock, return_value=mock_run):
+                with patch("app.api.agents._execute_agent_background", new_callable=AsyncMock):
+                    async with AsyncClient(
+                        transport=ASGITransport(app=app),
+                        base_url="http://testserver"
+                    ) as client:
+                        # 使用便捷路由
+                        response = await client.post(
+                            f"/api/projects/{TEST_PROJECT_ID}/agents/call-chain",
+                            json={"input": {"question": "用户登录的调用链是什么？"}}
+                        )
+
+                        print(f"\n=== 测试用例：创建调用链任务成功 ===")
+                        print(f"响应状态码: {response.status_code}")
+                        print(f"响应内容: {response.json()}")
+
+                        # 验证响应结构
+                        assert response.status_code == 201
+                        response_data = response.json()
+                        assert response_data["id"] == mock_run.id
+                        assert "status" in response_data
+                        assert "progress_message" in response_data
                 
         finally:
             app.dependency_overrides = original_overrides
@@ -143,24 +147,27 @@ class TestCallChainAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
-            async with AsyncClient(
-                transport=ASGITransport(app=app),
-                base_url="http://testserver"
-            ) as client:
-                # 使用通用路由
-                response = await client.post(
-                    f"/api/projects/{TEST_PROJECT_ID}/agents/call_chain_analysis",
-                    json={"input": {"question": "数据从入口到存储的执行路径是怎样的？"}}
-                )
-                
-                print(f"\n=== 测试用例：通用路由创建调用链任务 ===")
-                print(f"响应状态码: {response.status_code}")
-                print(f"响应内容: {response.json()}")
-                
-                assert response.status_code == 201
+            mock_run = create_mock_agent_run()
+            with patch("app.api.agents.create_agent_run", new_callable=AsyncMock, return_value=mock_run):
+                with patch("app.api.agents._execute_agent_background", new_callable=AsyncMock):
+                    async with AsyncClient(
+                        transport=ASGITransport(app=app),
+                        base_url="http://testserver"
+                    ) as client:
+                        # 使用通用路由
+                        response = await client.post(
+                            f"/api/projects/{TEST_PROJECT_ID}/agents/call_chain_analysis",
+                            json={"input": {"question": "数据从入口到存储的执行路径是怎样的？"}}
+                        )
+
+                        print(f"\n=== 测试用例：通用路由创建调用链任务 ===")
+                        print(f"响应状态码: {response.status_code}")
+                        print(f"响应内容: {response.json()}")
+
+                        assert response.status_code == 201
                 
         finally:
             app.dependency_overrides = original_overrides
@@ -184,7 +191,7 @@ class TestCallChainAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
             async with AsyncClient(
