@@ -8,30 +8,8 @@
 
 "use client";
 
-import { HealthReport } from "@/types";
+import { HealthReport, INTERCEPT_TASKS, TASK_LABELS } from "@/types";
 import { useRouter } from "next/navigation";
-
-// ========================================
-// 常量定义
-// ========================================
-
-// 任务类型映射（英文键 → 中文显示）
-const TASK_LABELS: Record<string, string> = {
-  project_overview: "项目全景地图",
-  basic_module_summary: "模块梳理",
-  risk_handover_check: "风险与交接检查",
-  call_chain_analysis: "调用链分析",
-  risk_analysis: "风险分析",
-  database_analysis: "数据库分析",
-};
-
-// 需要拦截的任务类型
-const INTERCEPT_TASKS = [
-  "project_overview",
-  "basic_module_summary",
-  "risk_handover_check",
-  "call_chain_analysis",
-];
 
 // ========================================
 // 类型定义
@@ -79,7 +57,7 @@ function getTaskLabel(task: string): string {
  * 判断任务是否在需要拦截的列表中
  */
 export function isInterceptTask(task: string): boolean {
-  return INTERCEPT_TASKS.includes(task);
+  return INTERCEPT_TASKS.some((interceptTask) => interceptTask === task);
 }
 
 /**

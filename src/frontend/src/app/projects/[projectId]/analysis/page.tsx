@@ -49,6 +49,8 @@ interface TaskCardConfig {
   bgColorClass: string;
   /** 是否需要健康度检查 */
   needsHealthCheck: boolean;
+  /** 是否已开放执行 */
+  isAvailable?: boolean;
 }
 
 /**
@@ -80,6 +82,7 @@ const TASK_CARDS: TaskCardConfig[] = [
     colorClass: "text-purple-600",
     bgColorClass: "bg-purple-50",
     needsHealthCheck: false,
+    isAvailable: false,
   },
   {
     taskType: ANALYSIS_TASKS.RISK_HANDOVER_CHECK,
@@ -210,6 +213,11 @@ export default function AnalysisPage() {
   // 处理任务点击
   // ========================================
   const handleTaskClick = (taskConfig: TaskCardConfig) => {
+    // 未开放任务只展示入口，不向后端发起请求。
+    if (taskConfig.isAvailable === false) {
+      return;
+    }
+
     // 如果有任务正在执行，不允许再次点击
     if (isPolling || agentRun?.status === "running" || agentRun?.status === "pending") {
       return;
@@ -543,7 +551,9 @@ export default function AnalysisPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           {TASK_CARDS.map((taskConfig) => {
             const isExecuting = isTaskActive(taskConfig.taskType);
-            const isDisabled = isPolling || (agentRun !== null && ["pending", "running", "retrieving", "generating", "checking"].includes(agentRun.status));
+            // 未开放卡片始终禁用，其余卡片沿用任务执行期间的禁用逻辑。
+            const isUnavailable = taskConfig.isAvailable === false;
+            const isDisabled = isUnavailable || isPolling || (agentRun !== null && ["pending", "running", "retrieving", "generating", "checking"].includes(agentRun.status));
 
             return (
               <div
@@ -582,8 +592,15 @@ export default function AnalysisPage() {
 
                   {/* 右侧：状态标签 */}
                   <div className="flex flex-col items-end gap-2">
+                    {/* 未开放任务标签 */}
+                    {isUnavailable && (
+                      <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-600">
+                        暂未开放
+                      </span>
+                    )}
+
                     {/* 需要健康度检查的标签 */}
-                    {taskConfig.needsHealthCheck && !isExecuting && (
+                    {taskConfig.needsHealthCheck && !isExecuting && !isUnavailable && (
                       <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
                         <svg
                           className="w-3 h-3 mr-1"
@@ -640,7 +657,11 @@ export default function AnalysisPage() {
                         : "text-blue-600 hover:text-blue-700"
                     }`}
                   >
-                    {isExecuting ? (
+                    {isUnavailable ? (
+                      <>
+                        暂未开放
+                      </>
+                    ) : isExecuting ? (
                       <>
                         <svg
                           className="animate-spin w-4 h-4 mr-1.5"
