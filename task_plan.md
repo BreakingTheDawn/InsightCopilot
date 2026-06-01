@@ -1,63 +1,65 @@
-# 追问路线 Question Roadmap Agent 实现计划
+# InsightCopilot Stabilization Plan
 
-## 项目概述
-实现追问路线 Agent，根据项目资料生成阶段化的追问问题列表，帮助用户系统性地了解项目。
+## Goal
+Restore a reproducible development baseline, fix the known build and integration blockers, reduce backend test failures, and synchronize the project documentation with the verified implementation state.
 
-## 目标
-1. 实现 POST /api/projects/{project_id}/agents/question-roadmap API
-2. 异步生成 5 个阶段的追问路线
-3. 前端展示阶段化追问路线
-4. 支持复制问题或发送到 AI 对话
-5. 低健康度时提示结果仅供初步参考
+## Scope Rules
+- Use this file only for global phase tracking.
+- Store implementation-level steps in `docs/superpowers/plans/`.
+- Preserve local runtime data outside Git.
+- Use focused commits after each verified phase.
+- Keep fixes narrow: do not add new product features during stabilization.
 
-## 阶段计划
+## Phases
 
-### 阶段 1：后端 Agent 服务实现
-- 创建 question_roadmap_agent_service.py
-- 实现阶段化追问生成逻辑（5个阶段）
-- 遵循 Guardrail 证据与不确定性要求
-- 状态：in_progress
+### Phase 1: Establish Version-Control Baseline
+- Status: complete
+- Back up the nested frontend Git metadata outside the project.
+- Initialize a unified repository at the project root.
+- Exclude local databases, generated outputs, caches, and worktrees.
+- Create and push a public GitHub baseline.
 
-### 阶段 2：Agent 注册
-- 在 agent_service.py 中注册 question_roadmap 执行器
-- 状态：pending
+### Phase 2: Write Stabilization Design and Implementation Plan
+- Status: complete
+- Confirm the repair boundaries and ordering.
+- Write the approved design document.
+- Write the execution-level implementation plan.
+- Identify disjoint write scopes suitable for subagents.
 
-### 阶段 3：前端类型定义
-- 添加 QuestionRoadmapOutput 类型
-- 添加类型验证函数
-- 状态：pending
+### Phase 3: Restore Frontend Build and Lint Baseline
+- Status: in_progress
+- Fix the `CallChainResult.tsx` JSX structure error.
+- Fix unconditional hook ordering in `Pagination.tsx`.
+- Fix effect-driven state updates in `ProjectMetrics.tsx`.
+- Run frontend lint and build checks.
 
-### 阶段 4：前端组件实现
-- 创建 QuestionRoadmapResult 组件
-- 实现 5 个阶段的展示
-- 支持复制问题和发送到对话
-- 状态：pending
+### Phase 4: Restore Cross-Layer Configuration and Agent Consistency
+- Status: pending
+- Align upload validation with configured source-file support.
+- Make `.env.example` directly usable by the backend settings parser.
+- Resolve frontend and backend Agent type drift.
+- Align low-health warning task coverage.
 
-### 阶段 5：页面集成
-- 在分析任务页面添加追问路线任务卡片
-- 添加低健康度警告
-- 状态：pending
+### Phase 5: Repair Backend Test Baseline
+- Status: pending
+- Correct stale dependency overrides and stale route patches.
+- Separate real implementation defects from outdated test expectations.
+- Fix confirmed robustness defects with regression tests.
+- Run the backend test suite.
 
-### 阶段 6：验证与测试
-- 验证 API 调用
-- 测试前端交互
-- 状态：pending
+### Phase 6: Synchronize Documentation and Verify
+- Status: pending
+- Update stale technical-debt and planning references.
+- Run final frontend and backend verification.
+- Review Git diff and publish verified stabilization commits.
 
-## 技术约束
-- 遵循现有 Agent 服务的架构模式
-- 使用 RAGGenerationService 进行检索增强生成
-- 遵循 Guardrail 规范（证据等级、可信度、不编造信息）
-- 不生成自动代码修改任务
-- 不生成与项目资料无关的泛泛问题
-- 不跳过不确定点
+## Errors Encountered
+| Error | Attempt | Resolution |
+|-------|---------|------------|
+| Backup safety guard rejected `E:\jianzhi\InsightCopilot-git-backups` | 1 | The string-prefix guard was intentionally conservative. Switched to `E:\jianzhi\.codex-backups\InsightCopilot` and moved only the nested frontend `.git` directory. |
 
-## 文件清单
-
-### 后端新增/修改
-- src/backend/app/services/question_roadmap_agent_service.py (新增)
-- src/backend/app/services/agent_service.py (修改)
-
-### 前端新增/修改
-- src/frontend/src/types/index.ts (修改)
-- src/frontend/src/components/QuestionRoadmapResult.tsx (新增)
-- src/frontend/src/app/projects/[projectId]/analysis/page.tsx (修改)
+## Decisions
+- Use one root Git repository for the full stack.
+- Keep the original frontend Git metadata at `E:\jianzhi\.codex-backups\InsightCopilot\frontend-git-20260601-202133`.
+- Use `planning-with-files` for global phases and `superpowers:writing-plans` for execution details.
+- Use subagents only for bounded tasks with disjoint file ownership.
