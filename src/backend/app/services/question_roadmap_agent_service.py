@@ -18,6 +18,7 @@ import logging
 import json
 import re
 import asyncio
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 from dataclasses import dataclass, field
 from enum import Enum
@@ -1011,31 +1012,93 @@ Output your response as a single JSON object. Do NOT include any text outside th
             logger.error(f"[QuestionRoadmapAgent] 执行失败: {e}", exc_info=True)
             raise
 
+    # ========================================
+    # 前端展示契约适配
+    # ========================================
+    @staticmethod
+    def _to_frontend_phase(phase_id: str) -> str:
+        """
+        将 Agent 内部阶段标识映射为前端 RoadmapPhase
+        """
+        if isinstance(phase_id, Enum):
+            phase_id = phase_id.value
+
+        return {
+            "project_background": "project_background",
+            "product_business": "product_business_logic",
+            "product_business_logic": "product_business_logic",
+            "system_architecture": "system_architecture",
+            "implementation_details": "implementation_details",
+            "risk_handover": "risk_handover",
+        }.get(phase_id, "project_background")
+
+    @staticmethod
+    def _to_frontend_priority(priority: QuestionPriority) -> str:
+        """
+        将问题优先级转换为不含 Enum 对象的前端字符串
+        """
+        if isinstance(priority, Enum):
+            priority = priority.value
+
+        if priority in {"high", "medium", "low"}:
+            return priority
+        return "medium"
+
+    @classmethod
+    def _get_phase_priority(cls, questions: List[RoadmapQuestion]) -> str:
+        """
+        根据阶段内最高问题优先级计算阶段优先级
+        """
+        priorities = {
+            cls._to_frontend_priority(question.priority)
+            for question in questions
+        }
+
+        for priority in ("high", "medium", "low"):
+            if priority in priorities:
+                return priority
+        return "medium"
+
+    @classmethod
+    def _serialize_phase(cls, phase: RoadmapPhaseResult) -> Dict[str, Any]:
+        """
+        将内部阶段结果转换为前端 RoadmapPhaseResult
+        """
+        questions = []
+
+        for question in phase.recommended_questions:
+            serialized_question = {
+                "question": question.question,
+                "priority": cls._to_frontend_priority(question.priority),
+            }
+
+            if question.reason:
+                serialized_question["rationale"] = question.reason
+
+            questions.append(serialized_question)
+
+        return {
+            "phase": cls._to_frontend_phase(phase.phase_id),
+            "phase_name": phase.phase_name,
+            "phase_goal": phase.phase_goal,
+            "questions": questions,
+            "expected_output": phase.expected_outcome,
+            "priority": cls._get_phase_priority(phase.recommended_questions),
+        }
+
     def _roadmap_result_to_dict(self, result: QuestionRoadmapResult) -> Dict[str, Any]:
         """
-        将 QuestionRoadmapResult 转换为字典格式
+        将 QuestionRoadmapResult 转换为前端 QuestionRoadmapOutput 格式
 
         用于存储到 AgentRun.output
         """
         return {
+            # 生成时间
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+
             # 阶段列表
             "phases": [
-                {
-                    "phase_id": phase.phase_id,
-                    "phase_name": phase.phase_name,
-                    "phase_goal": phase.phase_goal,
-                    "recommended_questions": [
-                        {
-                            "question": q.question,
-                            "reason": q.reason,
-                            "priority": q.priority,
-                            "evidence_level": q.evidence_level,
-                            "citation_refs": q.citation_refs,
-                        }
-                        for q in phase.recommended_questions
-                    ],
-                    "expected_outcome": phase.expected_outcome,
-                }
+                self._serialize_phase(phase)
                 for phase in result.phases
             ],
 
