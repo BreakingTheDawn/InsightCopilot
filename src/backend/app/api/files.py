@@ -363,11 +363,10 @@ async def upload_file(
     upload_dir = _ensure_upload_dir(project_id)
     stored_upload = await _store_upload(file, upload_dir)
     
-    # 创建 FileAsset 记录
-    file_asset = _build_file_asset(project_id, stored_upload)
-    
-    db.add(file_asset)
+    # 创建并提交 FileAsset 记录。落盘后的任何数据库异常都要删除孤立文件。
     try:
+        file_asset = _build_file_asset(project_id, stored_upload)
+        db.add(file_asset)
         await db.commit()
     except Exception:
         _cleanup_stored_uploads([stored_upload])
@@ -407,25 +406,25 @@ async def upload_files_batch(
     uploaded_files: List[FileAsset] = []
     stored_uploads: List[_StoredUpload] = []
     
-    for file in files:
-        try:
-            # Batch keeps partial success: invalid, empty, and oversized files are skipped.
-            filename = _sanitize_upload_filename(file.filename)
-            if not _is_allowed_file(filename, file.content_type):
-                continue
-            stored_upload = await _store_upload(file, _ensure_upload_dir(project_id))
-        except HTTPException:
-            continue
-
-        # 创建 FileAsset 记录
-        file_asset = _build_file_asset(project_id, stored_upload)
-        
-        db.add(file_asset)
-        uploaded_files.append(file_asset)
-        stored_uploads.append(stored_upload)
-    
-    # 批量提交
     try:
+        for file in files:
+            try:
+                # Batch keeps partial success: invalid, empty, and oversized files are skipped.
+                filename = _sanitize_upload_filename(file.filename)
+                if not _is_allowed_file(filename, file.content_type):
+                    continue
+                stored_upload = await _store_upload(file, _ensure_upload_dir(project_id))
+            except HTTPException:
+                continue
+
+            # 先记录已落盘文件，确保后续模型或数据库异常可以清理它。
+            stored_uploads.append(stored_upload)
+            file_asset = _build_file_asset(project_id, stored_upload)
+
+            db.add(file_asset)
+            uploaded_files.append(file_asset)
+        
+        # 批量提交
         await db.commit()
     except Exception:
         _cleanup_stored_uploads(stored_uploads)

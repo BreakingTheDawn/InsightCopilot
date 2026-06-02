@@ -252,6 +252,32 @@ class _CommitFailureDb:
         raise AssertionError("refresh must not run after a failed commit")
 
 
+class _AddFailureDb:
+    """Minimal database stub that fails while attaching a finalized upload."""
+
+    def add(self, item):
+        raise RuntimeError("add failed")
+
+    async def commit(self):
+        raise AssertionError("commit must not run after a failed add")
+
+    async def refresh(self, item):
+        raise AssertionError("refresh must not run after a failed add")
+
+
+class _UnexpectedCommitDb:
+    """Minimal database stub that rejects commits after unexpected storage failures."""
+
+    def add(self, item):
+        pass
+
+    async def commit(self):
+        raise AssertionError("commit must not run after a storage failure")
+
+    async def refresh(self, item):
+        raise AssertionError("refresh must not run after a storage failure")
+
+
 async def _existing_project(project_id, db):
     """Return a project placeholder for direct upload-route unit tests."""
     return SimpleNamespace(id=project_id)
@@ -300,6 +326,63 @@ async def test_batch_upload_cleans_final_files_when_db_commit_fails(tmp_path, mo
 
     with pytest.raises(RuntimeError, match="commit failed"):
         await files_api.upload_files_batch("project-id", uploads, _CommitFailureDb())
+
+    assert list((tmp_path / "project-id").iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_upload_api_cleans_final_file_when_db_add_fails(tmp_path, monkeypatch):
+    """Single upload removes a finalized file when attaching its database record fails."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(tmp_path),
+        ),
+    )
+    monkeypatch.setattr(files_api, "_get_project_or_404", _existing_project)
+
+    upload = UploadFile(filename="main.py", file=BytesIO(b"print('stored')\n"))
+
+    with pytest.raises(RuntimeError, match="add failed"):
+        await files_api.upload_file("project-id", upload, _AddFailureDb())
+
+    assert list((tmp_path / "project-id").iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_batch_upload_cleans_prior_files_when_later_storage_fails(tmp_path, monkeypatch):
+    """Batch upload removes earlier files when a later storage operation fails unexpectedly."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(tmp_path),
+        ),
+    )
+    monkeypatch.setattr(files_api, "_get_project_or_404", _existing_project)
+    original_store_upload = files_api._store_upload
+    store_count = 0
+
+    async def fail_second_store(upload, upload_dir):
+        nonlocal store_count
+        store_count += 1
+        if store_count == 2:
+            raise OSError("storage failed")
+        return await original_store_upload(upload, upload_dir)
+
+    monkeypatch.setattr(files_api, "_store_upload", fail_second_store)
+    uploads = [
+        UploadFile(filename="first.py", file=BytesIO(b"print('first')\n")),
+        UploadFile(filename="second.py", file=BytesIO(b"print('second')\n")),
+    ]
+
+    with pytest.raises(OSError, match="storage failed"):
+        await files_api.upload_files_batch("project-id", uploads, _UnexpectedCommitDb())
 
     assert list((tmp_path / "project-id").iterdir()) == []
 
