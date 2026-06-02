@@ -56,5 +56,4 @@
 ## Residual Risks
 - `npm audit` reports 2 moderate findings from Next.js internal PostCSS. The offered `--force` fix would downgrade Next.js to `9.3.3`, so it was not applied.
 - Backend tests still report one `datetime.utcnow()` deprecation warning.
-- The analysis route remains undiscoverable from normal navigation.
 - Frontend unit-test files exist, but `package.json` does not currently define a runnable test script or include the documented Jest dependencies.

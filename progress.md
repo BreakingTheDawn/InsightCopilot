@@ -52,6 +52,7 @@ backend pytest --collect-only: 217 tests collected
 - Replaced the frontend dependency junction with an isolated `npm ci` installation so Turbopack could build inside the worktree.
 - Upgraded Next.js from `16.2.4` to `16.2.7`.
 - Ran non-breaking `npm audit fix`, which upgraded the vulnerable indirect `brace-expansion` package.
+- Added the analysis-center entry to each existing project navigation bar and synchronized the upload-format hint with the source-file contract.
 - Synchronized README, QA, TDD, execution-order, and technical-debt documentation.
 
 ### Verification Evidence
