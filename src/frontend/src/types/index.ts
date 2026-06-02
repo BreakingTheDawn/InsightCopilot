@@ -145,6 +145,14 @@ export interface FileUploadResponse {
 }
 
 /**
+ * 后端返回的运行时上传策略
+ */
+export interface FileUploadPolicy {
+  allowed_extensions: string[];
+  max_file_size_mb: number;
+}
+
+/**
  * 文件删除响应类型
  */
 export interface FileDeleteResponse {

@@ -8,31 +8,15 @@
 
 "use client";
 
-import { useRef, useState, useCallback } from "react";
-import { uploadFile, uploadFilesBatch } from "@/lib/api";
-import { FileUploadResponse } from "@/types";
+import { useRef, useState, useCallback, useEffect } from "react";
+import { getFileUploadPolicy, uploadFile, uploadFilesBatch } from "@/lib/api";
+import { FileUploadPolicy, FileUploadResponse } from "@/types";
 
 interface FileUploadProps {
   projectId: string;
   onUploadSuccess?: (files: FileUploadResponse[]) => void;
   onUploadError?: (error: Error) => void;
 }
-
-// 允许的文件类型
-const ALLOWED_EXTENSIONS = [
-  ".md",
-  ".txt",
-  ".pdf",
-  ".docx",
-  ".py",
-  ".js",
-  ".ts",
-  ".tsx",
-  ".jsx",
-  ".json",
-  ".yaml",
-  ".yml",
-];
 
 export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUploadProps) {
   // 引用隐藏的 file input
@@ -50,14 +34,54 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
   // 选中的文件列表（待上传）
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
+  // 后端上传策略状态
+  const [policy, setPolicy] = useState<FileUploadPolicy | null>(null);
+  const [isPolicyLoading, setIsPolicyLoading] = useState(true);
+  const [policyError, setPolicyError] = useState<string | null>(null);
+
+  // ========================================
+  // 加载运行时上传策略
+  // ========================================
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadUploadPolicy = async () => {
+      try {
+        const data = await getFileUploadPolicy();
+        if (!isCancelled) {
+          setPolicy(data);
+        }
+      } catch (err) {
+        if (!isCancelled) {
+          const errorMessage = err instanceof Error ? err.message : "未知错误";
+          setPolicyError(`无法加载上传规则：${errorMessage}。请刷新页面后重试。`);
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsPolicyLoading(false);
+        }
+      }
+    };
+
+    loadUploadPolicy();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
   // ========================================
   // 验证文件类型
   // ========================================
   const isAllowedFile = useCallback((file: File): boolean => {
+    if (!policy) return false;
+
     // 以扩展名为准，与后端上传契约保持一致
     const ext = file.name.toLowerCase().substring(file.name.lastIndexOf("."));
-    return ALLOWED_EXTENSIONS.includes(ext);
-  }, []);
+    return policy.allowed_extensions.some((allowedExtension) => (
+      allowedExtension.toLowerCase() === ext
+    ));
+  }, [policy]);
 
   // ========================================
   // 过滤文件列表
@@ -86,12 +110,17 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
   // ========================================
   const handleFiles = useCallback(
     (files: FileList | File[]) => {
+      if (!policy) {
+        setError(policyError || "上传规则尚未加载完成，请稍后重试。");
+        return;
+      }
+
       const { valid, invalid } = filterFiles(files);
       
       // 如果有无效文件，显示错误
       if (invalid.length > 0) {
         const invalidNames = invalid.map((f) => f.name).join(", ");
-        setError(`不支持的文件类型: ${invalidNames}。仅支持: ${ALLOWED_EXTENSIONS.join(", ")}`);
+        setError(`不支持的文件类型: ${invalidNames}。仅支持: ${policy.allowed_extensions.join(", ")}`);
       } else {
         setError(null);
       }
@@ -101,15 +130,17 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
         setSelectedFiles((prev) => [...prev, ...valid]);
       }
     },
-    [filterFiles]
+    [filterFiles, policy, policyError]
   );
 
   // ========================================
   // 点击上传区域
   // ========================================
   const handleClick = useCallback(() => {
+    if (!policy || isUploading) return;
+
     fileInputRef.current?.click();
-  }, []);
+  }, [isUploading, policy]);
 
   // ========================================
   // 处理 file input 变化
@@ -129,8 +160,8 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setIsDragging(true);
-  }, []);
+    setIsDragging(Boolean(policy) && !isUploading);
+  }, [isUploading, policy]);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -149,11 +180,11 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
       e.stopPropagation();
       setIsDragging(false);
       
-      if (e.dataTransfer.files) {
+      if (policy && !isUploading && e.dataTransfer.files) {
         handleFiles(e.dataTransfer.files);
       }
     },
-    [handleFiles]
+    [handleFiles, isUploading, policy]
   );
 
   // ========================================
@@ -167,6 +198,11 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
   // 上传文件
   // ========================================
   const handleUpload = useCallback(async () => {
+    if (!policy) {
+      setError(policyError || "上传规则尚未加载完成，请稍后重试。");
+      return;
+    }
+
     if (selectedFiles.length === 0) {
       setError("请先选择要上传的文件");
       return;
@@ -204,7 +240,7 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
     } finally {
       setIsUploading(false);
     }
-  }, [selectedFiles, projectId, onUploadSuccess, onUploadError]);
+  }, [selectedFiles, projectId, onUploadSuccess, onUploadError, policy, policyError]);
 
   // ========================================
   // 格式化文件大小
@@ -235,16 +271,18 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
             ? "border-blue-500 bg-blue-50"
             : "border-gray-300 hover:border-gray-400 hover:bg-gray-50"
           }
-          ${isUploading ? "pointer-events-none opacity-60" : ""}
+          ${isUploading || !policy ? "cursor-not-allowed opacity-60" : ""}
         `}
+        aria-disabled={isUploading || !policy}
       >
         {/* 隐藏的 file input */}
         <input
           ref={fileInputRef}
           type="file"
           multiple
-          accept={ALLOWED_EXTENSIONS.join(",")}
+          accept={policy?.allowed_extensions.join(",")}
           onChange={handleFileInputChange}
+          disabled={isUploading || !policy}
           className="hidden"
         />
         
@@ -270,7 +308,15 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
           {isDragging ? "释放文件到此处" : "拖拽文件到此处，或点击选择文件"}
         </p>
         <p className="text-sm text-gray-500">
-          支持: {ALLOWED_EXTENSIONS.join(", ")}
+          {isPolicyLoading && "正在加载上传规则..."}
+          {!isPolicyLoading && policy && (
+            <>
+              支持格式: {policy.allowed_extensions.join(", ")}
+              <br />
+              单个文件大小上限: {policy.max_file_size_mb} MB
+            </>
+          )}
+          {!isPolicyLoading && !policy && "上传规则不可用，请刷新页面后重试。"}
         </p>
         
         {/* 上传中遮罩 */}
@@ -304,9 +350,9 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
       </div>
 
       {/* 错误信息 */}
-      {error && (
+      {(policyError || error) && (
         <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-          <p className="text-sm text-red-600">{error}</p>
+          <p className="text-sm text-red-600">{policyError || error}</p>
         </div>
       )}
 
@@ -383,11 +429,11 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
           <div className="mt-4">
             <button
               onClick={handleUpload}
-              disabled={isUploading}
+              disabled={isUploading || !policy}
               className={`
                 w-full py-2 px-4 rounded-lg font-medium
                 transition-all duration-200
-                ${isUploading
+                ${isUploading || !policy
                   ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                   : "bg-blue-600 text-white hover:bg-blue-700"
                 }
