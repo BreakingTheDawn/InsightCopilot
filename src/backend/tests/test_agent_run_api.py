@@ -7,12 +7,14 @@
 
 import pytest
 import asyncio
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
 from httpx import AsyncClient, ASGITransport
 from typing import List, Dict, Any, Optional
 from uuid import uuid4
 
 from app.main import app
+from app.database import get_db
 from app.models.project import Project
 from app.models.agent_run import AgentRun, AgentRunStatus, AgentType
 
@@ -60,8 +62,12 @@ def create_mock_agent_run(
     run.error_message = error_message
     run.token_usage = 0
     run.latency_ms = 1500 if status in AgentRunStatus.TERMINAL_STATUSES else None
-    run.created_at = None
-    run.completed_at = None if status not in AgentRunStatus.TERMINAL_STATUSES else None
+    run.created_at = datetime.now(timezone.utc)
+    run.completed_at = (
+        datetime.now(timezone.utc)
+        if status in AgentRunStatus.TERMINAL_STATUSES
+        else None
+    )
     
     # to_dict 方法
     def to_dict():
@@ -135,27 +141,28 @@ class TestAgentRunAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
-        
+        app.dependency_overrides[get_db] = override_get_db
+
         try:
-            async with AsyncClient(
-                transport=ASGITransport(app=app),
-                base_url="http://testserver"
-            ) as client:
-                # 调用 API
-                response = await client.post(
-                    f"/api/projects/{TEST_PROJECT_ID}/agents/project_overview",
-                    json={"input": {"question": "请分析项目架构"}}
-                )
-                
-                # 验证响应
-                print(f"\n=== 测试用例：创建 AgentRun 成功 ===")
-                print(f"响应状态码: {response.status_code}")
-                print(f"响应内容: {response.json()}")
-                
-                # 状态码应该是 201 或 200（取决于 mock 配置）
-                # 由于我们 mock 了 get_db，但 create_agent_run 内部可能有其他逻辑
-                # 这里主要验证 API 路由存在且参数正确
+            with patch("app.api.agents.create_agent_run", new_callable=AsyncMock, return_value=mock_run):
+                with patch("app.api.agents._execute_agent_background", new_callable=AsyncMock):
+                    async with AsyncClient(
+                        transport=ASGITransport(app=app),
+                        base_url="http://testserver"
+                    ) as client:
+                        # 调用 API
+                        response = await client.post(
+                            f"/api/projects/{TEST_PROJECT_ID}/agents/project_overview",
+                            json={"input": {"question": "请分析项目架构"}}
+                        )
+
+                        # 验证响应
+                        print(f"\n=== 测试用例：创建 AgentRun 成功 ===")
+                        print(f"响应状态码: {response.status_code}")
+                        print(f"响应内容: {response.json()}")
+
+                        assert response.status_code == 201
+                        assert response.json()["id"] == mock_run.id
                 
         finally:
             # 恢复原始依赖
@@ -181,7 +188,7 @@ class TestAgentRunAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
             async with AsyncClient(
@@ -228,7 +235,7 @@ class TestAgentRunAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
             async with AsyncClient(
@@ -276,7 +283,7 @@ class TestAgentRunAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
             async with AsyncClient(
@@ -326,7 +333,7 @@ class TestAgentRunAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
             async with AsyncClient(
@@ -370,7 +377,7 @@ class TestAgentRunAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
             async with AsyncClient(
@@ -408,7 +415,7 @@ class TestAgentRunAPI:
             yield mock_db
         
         original_overrides = app.dependency_overrides.copy()
-        app.dependency_overrides["get_db"] = override_get_db
+        app.dependency_overrides[get_db] = override_get_db
         
         try:
             async with AsyncClient(

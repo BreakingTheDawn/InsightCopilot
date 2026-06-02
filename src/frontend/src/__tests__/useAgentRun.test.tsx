@@ -16,14 +16,16 @@ jest.mock("@/lib/api", () => ({
   createAgentTask: jest.fn(),
 }));
 
-// Mock console.log/warn/error 以保持测试输出清洁
+// 屏蔽预期的重试警告，保持测试输出清洁。
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  jest.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
 });
 
 // ========================================
@@ -261,7 +263,12 @@ describe("useAgentRun", () => {
         .mockRejectedValueOnce(new Error("Network error 3"))
         .mockResolvedValueOnce(runningRun);
 
-      const { result } = renderHook(() => useAgentRun());
+      const { result } = renderHook(() =>
+        useAgentRun({
+          pollStrategy: "fixed",
+          pollInterval: 4000,
+        })
+      );
 
       await act(async () => {
         await result.current.startTask("test-project-id", "project_overview");
@@ -558,6 +565,7 @@ describe("useAgentRun", () => {
       });
 
       expect(result.current.isPolling).toBe(false);
+      expect(abortSignal?.aborted).toBe(true);
     });
   });
 

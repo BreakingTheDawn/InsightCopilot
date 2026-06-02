@@ -528,6 +528,22 @@ export default function ChatPage() {
               AI 对话
             </Link>
 
+            {/* 分析中心 */}
+            <Link
+              href={`/projects/${projectId}/analysis`}
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-50/50 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 17v-6m3 6V7m3 10v-3m4 7H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2z"
+                />
+              </svg>
+              分析中心
+            </Link>
+
             {/* 资料健康度 */}
             <Link
               href={`/projects/${projectId}/health-check`}

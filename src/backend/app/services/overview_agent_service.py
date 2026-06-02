@@ -153,7 +153,7 @@ class OverviewResult:
     confidence_level: str = "high"  # high / medium / low
     material_health_score: Optional[int] = None
     has_health_warning: bool = False
-    health_warning_message: str = ""
+    health_warning: str = ""
     
     # 元数据
     total_tokens: int = 0
@@ -600,7 +600,7 @@ class OverviewAgentService:
             # 检查是否需要警告
             if self._health_report.health_score < 60:
                 overview_result.has_health_warning = True
-                overview_result.health_warning_message = (
+                overview_result.health_warning = (
                     f"当前资料健康度为 {self._health_report.health_score}/100，"
                     f"部分结论可能需要验证。建议补充关键资料后重新生成。"
                 )
@@ -1026,61 +1026,155 @@ Output your response as a single JSON object. Do NOT include any text outside th
             logger.error(f"[OverviewAgent] 执行失败: {e}", exc_info=True)
             raise
     
+    # ========================================
+    # 前端展示契约适配
+    # ========================================
+    @staticmethod
+    def _to_frontend_evidence_level(evidence_level: str) -> str:
+        """
+        将 Agent 内部证据等级映射为前端类型守卫接受的等级
+        """
+        return {
+            "confirmed": "strong",
+            "inferred": "weak",
+            "unknown": "insufficient",
+            "strong": "strong",
+            "weak": "weak",
+            "insufficient": "insufficient",
+        }.get(evidence_level, "insufficient")
+
+    @staticmethod
+    def _format_target_user(user: Dict[str, Any]) -> str:
+        """
+        将目标用户的角色与说明合并为前端展示文本
+        """
+        role = str(user.get("role", "")).strip()
+        description = str(user.get("description", "")).strip()
+
+        if role and description:
+            return f"{role}: {description}"
+        return role or description
+
+    @staticmethod
+    def _format_module_responsibility(module: OverviewModule) -> str:
+        """
+        将模块说明与职责列表合并为前端展示文本
+        """
+        parts = [module.description, *module.responsibilities]
+        return "; ".join(str(part).strip() for part in parts if str(part).strip())
+
+    @staticmethod
+    def _format_main_workflow(steps: List[Dict[str, Any]]) -> str:
+        """
+        将内部步骤列表稳定格式化为可展示的编号文本
+        """
+        lines = []
+
+        for index, step in enumerate(steps, start=1):
+            step_number = step.get("step", index)
+            description = str(step.get("description", "")).strip()
+            lines.append(f"{step_number}. {description}".rstrip())
+
+        return "\n".join(lines)
+
+    @staticmethod
+    def _format_uncertainty(uncertainty: Dict[str, Any]) -> str:
+        """
+        将不确定信息结构化字段合并为前端展示文本
+        """
+        topic = str(uncertainty.get("topic", "")).strip()
+        reason = str(uncertainty.get("reason", "")).strip()
+        missing_info = str(uncertainty.get("missing_info", "")).strip()
+        summary = f"{topic}: {reason}" if topic and reason else topic or reason
+
+        if missing_info:
+            return f"{summary} (Missing information: {missing_info})" if summary else (
+                f"Missing information: {missing_info}"
+            )
+        return summary
+
+    @classmethod
+    def _serialize_core_module(cls, module: OverviewModule) -> Dict[str, Any]:
+        """
+        将核心模块转换为前端 CoreModuleItem
+        """
+        serialized = {
+            "name": module.name,
+            "responsibility": cls._format_module_responsibility(module),
+            "evidence_level": cls._to_frontend_evidence_level(module.evidence_level),
+        }
+
+        if module.citation_refs:
+            serialized["citation_index"] = module.citation_refs[0]
+
+        return serialized
+
     def _overview_result_to_dict(self, result: OverviewResult) -> Dict[str, Any]:
         """
-        将 OverviewResult 转换为字典格式
+        将 OverviewResult 转换为前端 ProjectOverviewOutput 格式
         
         用于存储到 AgentRun.output
         """
         return {
             # 项目一句话摘要
-            "summary": result.summary,
+            "one_sentence_summary": result.summary,
             
             # 项目目标与业务价值
-            "goals": result.goals,
-            "business_value": result.business_value,
+            "project_goals": [
+                {
+                    "content": item,
+                    "evidence_level": "weak",
+                }
+                for item in [*result.goals, *result.business_value]
+            ],
             
             # 目标用户或角色
-            "target_users": result.target_users,
+            "target_users": [
+                {
+                    "content": self._format_target_user(user),
+                    "evidence_level": "weak",
+                }
+                for user in result.target_users
+            ],
             
             # 核心模块列表
             "core_modules": [
-                {
-                    "name": m.name,
-                    "description": m.description,
-                    "responsibilities": m.responsibilities,
-                    "evidence_level": m.evidence_level,
-                    "citation_refs": m.citation_refs
-                }
-                for m in result.core_modules
+                self._serialize_core_module(module)
+                for module in result.core_modules
             ],
             
             # 主流程说明
-            "main_flow_steps": result.main_flow_steps,
+            "main_workflow": self._format_main_workflow(result.main_flow_steps),
             
             # 关键文件或文档
             "key_files": [
                 {
-                    "file_name": f.file_name,
-                    "file_path": f.file_path,
-                    "description": f.description,
-                    "importance": f.importance,
-                    "evidence_level": f.evidence_level
+                    "file_path": key_file.file_path or key_file.file_name,
+                    "description": key_file.description,
+                    "evidence_level": self._to_frontend_evidence_level(
+                        key_file.evidence_level
+                    ),
                 }
-                for f in result.key_files
+                for key_file in result.key_files
             ],
             
             # 不确定信息
-            "uncertainties": result.uncertainties,
+            "uncertain_information": [
+                self._format_uncertainty(uncertainty)
+                for uncertainty in result.uncertainties
+            ],
             
             # 推荐追问
-            "recommended_questions": result.recommended_questions,
+            "recommended_questions": [
+                {"question": question}
+                for question in result.recommended_questions
+            ],
             
             # 置信度和健康度信息
             "confidence_level": result.confidence_level,
             "material_health_score": result.material_health_score,
             "has_health_warning": result.has_health_warning,
-            "health_warning_message": result.health_warning_message,
+            "health_warning": result.health_warning,
             
             # 元数据
             "total_tokens": result.total_tokens,

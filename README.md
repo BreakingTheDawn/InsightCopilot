@@ -17,7 +17,7 @@ Insight Copilot 是一个 AI 驱动的项目理解与交接助手，可以：
 
 | 层级 | 技术 |
 |------|------|
-| 前端 | Next.js / React / Tailwind CSS |
+| 前端 | Next.js 16.2.7 / React / Tailwind CSS |
 | 后端 | Python FastAPI |
 | 数据库 | SQLite（可升级 PostgreSQL） |
 | 向量库 | Chroma（可升级 Qdrant） |
@@ -120,6 +120,36 @@ cp .env.example .env
 - 任务适配度评估
 - 缺失资料建议
 
+### 4. 源码资料导入
+- 文档格式：`.md`、`.txt`、`.pdf`、`.docx`
+- 文本源码格式：`.py`、`.js`、`.ts`、`.tsx`、`.jsx`、`.json`、`.yaml`、`.yml`
+- 源码文件按文本解析，可用于候选文件召回和调用链上下文组装
+- 前端通过 `GET /api/files/upload-policy` 动态加载后端上传规则，规则不可用或文件超限时禁止进入待上传列表
+- 后端按块写入上传内容，并拒绝路径片段、越界路径和超限文件
+- 后端原子占用同名文件目标路径，并在请求级存储或数据库异常时清理孤立落盘文件
+
+## 当前实现边界
+
+- 全景地图、追问路线、风险与交接检查、调用链分析已接入异步 AgentRun。
+- 模块梳理 `basic_module_summary` 尚无后端执行器，分析页会显示“暂未开放”并阻止无效请求。
+- 调用链 MVP 已实现候选文件召回和长上下文组装，但尚未生成可靠的逐步调用链结论。
+- AST 级调用关系提取和 GraphRAG 仍属于后续版本能力。
+
+## 验证基线
+
+截至 2026-06-02：
+
+```text
+frontend: npm run lint       PASS
+frontend: npx tsc --noEmit   PASS
+frontend: npm run build      PASS
+frontend: npm test -- --runInBand
+                            67 passed
+backend:  pytest tests -q    255 passed, 1 warning
+```
+
+依赖审计仍有 2 个来自 Next.js 内置 PostCSS 的中风险项，详见 [技术债务记录](docs/技术债务记录.md)。
+
 ## 文档导航
 
 | 文档 | 用途 |
@@ -134,7 +164,7 @@ cp .env.example .env
 ## MVP 约束
 
 1. 代码切片不做 AST 级解析，使用文件级/行级切片
-2. 调用链分析采用"候选文件召回 + 长上下文模型"策略
+2. 调用链分析采用"候选文件召回 + 长上下文组装"策略，可靠的逐步调用链生成仍待完善
 3. 异步任务使用 FastAPI BackgroundTasks（后续可升级 Celery）
 4. Phase 2 能力（GraphRAG、函数级切片等）不在 v0.2 实现
 

@@ -2,7 +2,7 @@
 # Project Insight Copilot v0.2
 # 文档解析服务
 # ========================================
-# 支持的文件类型：.md, .txt, .pdf, .docx
+# 支持的文件类型：文档与文本源码
 # 统一输出：纯文本内容 + 元数据
 # ========================================
 
@@ -11,6 +11,13 @@ import re
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, List, Tuple
 from dataclasses import dataclass
+
+from app.file_contract import (
+    DOCX_EXTENSIONS,
+    MARKDOWN_EXTENSIONS,
+    PDF_EXTENSIONS,
+    TEXT_SOURCE_EXTENSIONS,
+)
 
 # 尝试导入可选依赖
 try:
@@ -94,12 +101,12 @@ class BaseParser(ABC):
 
 class TxtParser(BaseParser):
     """
-    纯文本文件解析器
+    纯文本和文本源码解析器
     """
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".txt"]
+        return list(TEXT_SOURCE_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         try:
@@ -109,11 +116,13 @@ class TxtParser(BaseParser):
             # 将连续 3 个以上换行符替换为 2 个
             content = re.sub(r'\n{3,}', '\n\n', content)
             
+            file_type = os.path.splitext(file_path)[1].lower().lstrip(".") or "txt"
+
             return ParseResult(
                 success=True,
                 content=content,
                 metadata={
-                    "file_type": "txt",
+                    "file_type": file_type,
                     "encoding_detected": "utf-8/gbk",
                 }
             )
@@ -132,7 +141,7 @@ class MarkdownParser(BaseParser):
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".md", ".markdown"]
+        return list(MARKDOWN_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         try:
@@ -208,7 +217,7 @@ class PdfParser(BaseParser):
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".pdf"]
+        return list(PDF_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         if not HAS_PYPDF:
@@ -257,7 +266,7 @@ class DocxParser(BaseParser):
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".docx"]
+        return list(DOCX_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         if not HAS_DOCX:

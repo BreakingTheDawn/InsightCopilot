@@ -1274,7 +1274,8 @@ function exportRiskHandoverToMarkdown(
         risk.citation_refs.forEach((refIdx) => {
           const citation = citations[refIdx];
           if (citation) {
-            lines.push(`- [${refIdx + 1}] ${citation.file_name}: ${citation.text.substring(0, 100)}...`);
+            const preview = citation.content?.substring(0, 100);
+            lines.push(`- [${refIdx + 1}] ${citation.file_name || "Unknown file"}${preview ? `: ${preview}...` : ""}`);
           }
         });
         lines.push("");
@@ -1360,10 +1361,13 @@ function exportRiskHandoverToMarkdown(
     lines.push("## 6. 引用来源");
     lines.push("");
     citations.forEach((citation, idx) => {
-      lines.push(
-        `[${idx + 1}] **${citation.file_name}** (第 ${citation.page || 1} 页)`
-      );
-      lines.push(`> ${citation.text}`);
+      const lineRange = citation.start_line !== undefined
+        ? ` (${citation.start_line}-${citation.end_line ?? citation.start_line})`
+        : "";
+      lines.push(`[${idx + 1}] **${citation.file_name || "Unknown file"}**${lineRange}`);
+      if (citation.content) {
+        lines.push(`> ${citation.content}`);
+      }
       lines.push("");
     });
   }

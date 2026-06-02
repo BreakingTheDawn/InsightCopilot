@@ -12,7 +12,7 @@ import { useState, useEffect, useCallback, useEffectEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getProject } from "@/lib/api";
-import { Project, FileUploadResponse } from "@/types";
+import { Project } from "@/types";
 import { FileUpload } from "@/components/FileUpload";
 import { FileList } from "@/components/FileList";
 import { KnowledgeBaseTest } from "@/components/KnowledgeBaseTest";
@@ -76,7 +76,7 @@ export default function ProjectDetailPage() {
   // ========================================
   // 文件上传成功回调
   // ========================================
-  const handleUploadSuccess = useCallback((_files: FileUploadResponse[]) => {
+  const handleUploadSuccess = useCallback(() => {
     // 触发文件列表刷新
     setRefreshTrigger((prev) => prev + 1);
   }, []);
@@ -84,7 +84,7 @@ export default function ProjectDetailPage() {
   // ========================================
   // 文件删除回调
   // ========================================
-  const handleFileDelete = useCallback((_fileId: string) => {
+  const handleFileDelete = useCallback(() => {
     // 可以在这里显示删除成功提示
   }, []);
 
@@ -379,6 +379,22 @@ export default function ProjectDetailPage() {
               AI 对话
             </Link>
 
+            {/* 分析中心 */}
+            <Link
+              href={`/projects/${projectId}/analysis`}
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-50/50 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 17v-6m3 6V7m3 10v-3m4 7H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2z"
+                />
+              </svg>
+              分析中心
+            </Link>
+
             {/* 资料健康度 */}
             <Link
               href={`/projects/${projectId}/health-check`}
@@ -417,7 +433,7 @@ export default function ProjectDetailPage() {
         <div className="mb-6">
           <h2 className="text-2xl font-bold text-gray-900">资料导入</h2>
           <p className="mt-1 text-sm text-gray-500">
-            上传项目资料文件，支持 Markdown、纯文本、PDF、Word 文档格式
+            上传项目资料文件，支持文档与文本源码格式
           </p>
         </div>
 
@@ -431,37 +447,6 @@ export default function ProjectDetailPage() {
                 projectId={projectId}
                 onUploadSuccess={handleUploadSuccess}
               />
-              
-              {/* 上传提示 */}
-              <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-                <h4 className="text-sm font-medium text-blue-800 mb-2">支持的文件类型</h4>
-                <ul className="text-sm text-blue-700 space-y-1">
-                  <li className="flex items-center">
-                    <svg className="w-4 h-4 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                    .md - Markdown 文档
-                  </li>
-                  <li className="flex items-center">
-                    <svg className="w-4 h-4 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                    .txt - 纯文本
-                  </li>
-                  <li className="flex items-center">
-                    <svg className="w-4 h-4 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                    .pdf - PDF 文档
-                  </li>
-                  <li className="flex items-center">
-                    <svg className="w-4 h-4 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                    .docx - Word 文档
-                  </li>
-                </ul>
-              </div>
             </div>
           </div>
 

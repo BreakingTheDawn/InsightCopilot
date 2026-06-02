@@ -6,12 +6,14 @@
 # ========================================
 
 import pytest
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient, ASGITransport
 from typing import List, Dict, Any, Optional
 from uuid import uuid4
 
 from app.main import app
+from app.database import get_db
 from app.models.project import Project
 from app.models.chat_session import ChatSession
 from app.models.chat_message import ChatMessage
@@ -50,8 +52,8 @@ def create_mock_chat_session(
     session.id = session_id
     session.project_id = project_id
     session.title = title
-    session.created_at = None
-    session.updated_at = None
+    session.created_at = datetime.now(timezone.utc)
+    session.updated_at = datetime.now(timezone.utc)
     return session
 
 
@@ -71,13 +73,20 @@ def create_mock_chat_message(
     message.project_id = project_id
     message.role = role
     message.content = content
+    message.question_type = None
+    message.classification_confidence = None
+    message.matched_keywords = None
     message.citations = None
     message.confidence_level = None
     message.evidence_level = None
     message.strategy = None
     message.token_usage = None
     message.latency_ms = None
-    message.created_at = None
+    message.guardrail_check_result = None
+    message.downgrade_result = None
+    message.needs_revision = None
+    message.guardrail_issues = None
+    message.created_at = datetime.now(timezone.utc)
     return message
 
 
@@ -95,9 +104,14 @@ def mock_db_session():
     mock_result.scalar.return_value = 1
     mock_result.scalar_one_or_none.return_value = create_mock_project()
     
-    mock_db.execute.return_value = mock_result
+    mock_db.execute = AsyncMock(return_value=mock_result)
     mock_db.commit = AsyncMock()
-    mock_db.refresh = AsyncMock()
+    async def mock_refresh(chat_session):
+        chat_session.id = TEST_SESSION_ID
+        chat_session.created_at = datetime.now(timezone.utc)
+        chat_session.updated_at = datetime.now(timezone.utc)
+
+    mock_db.refresh = AsyncMock(side_effect=mock_refresh)
     mock_db.add = MagicMock()
     
     return mock_db
@@ -111,15 +125,15 @@ def test_client(mock_db_session):
     async def override_get_db():
         yield mock_db_session
     
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     yield AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://testserver"
     )
     
-    if "get_db" in app.dependency_overrides:
-        del app.dependency_overrides["get_db"]
+    if get_db in app.dependency_overrides:
+        del app.dependency_overrides[get_db]
 
 
 # ========================================
@@ -149,14 +163,20 @@ async def test_create_chat_session_success():
     
     mock_db.execute = AsyncMock(side_effect=mock_execute)
     mock_db.commit = AsyncMock()
-    mock_db.refresh = AsyncMock()
+
+    async def mock_refresh(chat_session):
+        chat_session.id = TEST_SESSION_ID
+        chat_session.created_at = datetime.now(timezone.utc)
+        chat_session.updated_at = datetime.now(timezone.utc)
+
+    mock_db.refresh = AsyncMock(side_effect=mock_refresh)
     mock_db.add = MagicMock()
     
     async def override_get_db():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(
@@ -194,13 +214,13 @@ async def test_create_chat_session_project_not_found():
     
     mock_result = MagicMock()
     mock_result.scalar_one_or_none.return_value = None
-    mock_db.execute.return_value = mock_result
+    mock_db.execute = AsyncMock(return_value=mock_result)
     
     async def override_get_db():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(
@@ -256,7 +276,7 @@ async def test_get_chat_sessions_success():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(
@@ -332,7 +352,7 @@ async def test_get_chat_messages_success():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(
@@ -369,13 +389,13 @@ async def test_get_chat_messages_session_not_found():
     
     mock_result = MagicMock()
     mock_result.scalar_one_or_none.return_value = None
-    mock_db.execute.return_value = mock_result
+    mock_db.execute = AsyncMock(return_value=mock_result)
     
     async def override_get_db():
         yield mock_db
     
     original_overrides = app.dependency_overrides.copy()
-    app.dependency_overrides["get_db"] = override_get_db
+    app.dependency_overrides[get_db] = override_get_db
     
     try:
         async with AsyncClient(

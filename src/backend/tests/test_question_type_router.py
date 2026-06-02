@@ -105,7 +105,17 @@ class TestQuestionTypeClassifier:
         if details.get('confidence', 0) >= 0.4:
             assert qtype == QuestionType.MODULE_SUMMARY, \
                 f"问题 '{question}' 应识别为 module_summary，但实际为 {qtype.value}"
-    
+
+    def test_named_service_responsibility_takes_priority_over_document_explanation(self):
+        """
+        测试场景：具名 Service 的职责问法同时包含通用说明词
+        预期结果：优先识别为服务说明语义，而不是通用文档解释
+        """
+        qtype, details = self.classifier.classify("请说明一下 AuthService 的职责")
+
+        assert qtype == QuestionType.MODULE_SUMMARY
+        assert "document_explanation" in details["all_matches"]
+
     # ========================================
     # 测试用例 3：文档解释类问题
     # ========================================

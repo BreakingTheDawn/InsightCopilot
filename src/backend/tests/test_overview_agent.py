@@ -200,7 +200,7 @@ class TestOverviewResult:
         assert result.confidence_level == "high"
         assert result.material_health_score is None
         assert result.has_health_warning is False
-        assert result.health_warning_message == ""
+        assert result.health_warning == ""
         assert result.total_tokens == 0
         assert result.retrieval_chunk_count == 0
         assert result.evidence_level == "strong"
@@ -361,33 +361,84 @@ class TestOverviewAgentService:
     
     def test_overview_result_to_dict(self):
         """
-        测试 OverviewResult 转换为字典
+        验证 OverviewResult 序列化为前端公开展示契约
         """
         service = OverviewAgentService(MagicMock(), TEST_PROJECT_ID)
         
         json_response = create_mock_llm_response()
         result = service._parse_llm_response(json_response)
         
-        # 转换为字典
+        # 序列化边界必须将内部字段适配为前端类型守卫使用的字段。
         output_dict = service._overview_result_to_dict(result)
         
-        # 验证字典结构
-        assert "summary" in output_dict
-        assert "goals" in output_dict
-        assert "business_value" in output_dict
-        assert "target_users" in output_dict
-        assert "core_modules" in output_dict
-        assert "main_flow_steps" in output_dict
-        assert "key_files" in output_dict
-        assert "uncertainties" in output_dict
-        assert "recommended_questions" in output_dict
-        assert "confidence_level" in output_dict
-        assert "evidence_level" in output_dict
-        
-        # 验证核心模块
-        assert len(output_dict["core_modules"]) == 2
-        assert output_dict["core_modules"][0]["name"] == "API 层"
-        assert output_dict["core_modules"][0]["evidence_level"] == "confirmed"
+        # 前端 ProjectOverviewOutput 的必选字段。
+        assert output_dict["one_sentence_summary"] == result.summary
+        assert output_dict["project_goals"] == [
+            {"content": goal, "evidence_level": "weak"}
+            for goal in [*result.goals, *result.business_value]
+        ]
+        assert output_dict["target_users"] == [
+            {
+                "content": f"{user['role']}: {user['description']}",
+                "evidence_level": "weak",
+            }
+            for user in result.target_users
+        ]
+        assert output_dict["core_modules"][0] == {
+            "name": result.core_modules[0].name,
+            "responsibility": (
+                f"{result.core_modules[0].description}; "
+                f"{'; '.join(result.core_modules[0].responsibilities)}"
+            ),
+            "evidence_level": "strong",
+            "citation_index": 1,
+        }
+        assert output_dict["core_modules"][1]["evidence_level"] == "weak"
+        assert output_dict["main_workflow"] == "\n".join(
+            f"{step['step']}. {step['description']}"
+            for step in result.main_flow_steps
+        )
+        assert output_dict["key_files"][0] == {
+            "file_path": result.key_files[0].file_path,
+            "description": result.key_files[0].description,
+            "evidence_level": "strong",
+        }
+        assert output_dict["uncertain_information"] == [
+            (
+                f"{item['topic']}: {item['reason']} "
+                f"(Missing information: {item['missing_info']})"
+            )
+            for item in result.uncertainties
+        ]
+        assert output_dict["recommended_questions"] == [
+            {"question": question}
+            for question in result.recommended_questions
+        ]
+        assert output_dict["confidence_level"] == result.confidence_level
+
+    @pytest.mark.asyncio
+    async def test_low_health_output_uses_frontend_health_warning_field(self):
+        """
+        低健康度输出使用前端消费的 health_warning 字段
+        """
+        service = OverviewAgentService(MagicMock(), TEST_PROJECT_ID)
+        service._health_report = create_mock_health_report(score=50)
+        service._citations = [{"file_name": "README.md", "snippet": "project context"}]
+        service._llm_service = MagicMock()
+        service._llm_service.chat = AsyncMock(
+            return_value=MagicMock(
+                success=True,
+                content=create_mock_llm_response(),
+                total_tokens=12,
+            )
+        )
+
+        # 先触发低健康度警告，再验证对外输出字段。
+        result, _ = await service.generate_overview()
+        output_dict = service._overview_result_to_dict(result)
+
+        assert output_dict["health_warning"]
+        assert "health_warning_message" not in output_dict
 
 
 class TestAgentExecutorFactory:
@@ -457,7 +508,7 @@ class TestOverviewIntegration:
     
     def test_output_structure_matches_prd(self):
         """
-        验证输出结构是否符合 PRD 要求
+        验证输出结构符合前端 ProjectOverviewOutput 守卫
         
         PRD 要求的输出结构：
         1. 项目一句话摘要
@@ -475,28 +526,28 @@ class TestOverviewIntegration:
         result = service._parse_llm_response(json_response)
         output_dict = service._overview_result_to_dict(result)
         
-        # 验证所有 PRD 要求的字段都存在
-        prd_required_fields = [
-            "summary",           # 1. 项目一句话摘要
-            "goals",             # 2. 项目目标
-            "business_value",    # 2. 业务价值
-            "target_users",      # 3. 目标用户或角色
-            "core_modules",      # 4. 核心模块列表
-            "main_flow_steps",   # 5. 主流程说明
-            "key_files",         # 6. 关键文件或文档
-            "uncertainties",     # 7. 不确定信息
-            "recommended_questions",  # 8. 推荐追问
+        # 前端类型守卫要求的全部字段都必须存在。
+        frontend_required_fields = [
+            "one_sentence_summary",
+            "project_goals",
+            "target_users",
+            "core_modules",
+            "main_workflow",
+            "key_files",
+            "uncertain_information",
+            "recommended_questions",
+            "confidence_level",
         ]
         
-        for field in prd_required_fields:
-            assert field in output_dict, f"缺少 PRD 要求的字段: {field}"
+        for field in frontend_required_fields:
+            assert field in output_dict, f"缺少前端契约字段: {field}"
         
         # 验证置信度和健康度相关字段
         assert "confidence_level" in output_dict
         assert "evidence_level" in output_dict
         assert "material_health_score" in output_dict
         assert "has_health_warning" in output_dict
-        assert "health_warning_message" in output_dict
+        assert "health_warning" in output_dict
         
         # 验证元数据字段
         assert "total_tokens" in output_dict

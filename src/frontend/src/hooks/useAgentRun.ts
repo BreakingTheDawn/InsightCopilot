@@ -257,6 +257,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
   const lastProjectIdRef = useRef<string | null>(null);
   const lastAgentTypeRef = useRef<AgentRunType | string | null>(null);
   const lastInputRef = useRef<Record<string, unknown> | undefined>(undefined);
+  const runIdRef = useRef<string | null>(initialRunId || null);
   const agentRunRef = useRef<AgentRun | null>(null);
   
   // 轮询计数（用于指数退避，独立于 pollCount state）
@@ -324,6 +325,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
   const reset = useCallback(() => {
     stopPolling();
     setRunId(null);
+    runIdRef.current = null;
     setAgentRun(null);
     setIsLoading(false);
     setError(null);
@@ -336,7 +338,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
   // ========================================
   // 调度下一次轮询（内部函数，不使用 useCallback）
   // ========================================
-  function scheduleNextPoll(
+  const scheduleNextPoll = useCallback(function scheduleNextPoll(
     currentAgentRun: AgentRun | null,
     currentOnError: AgentRunErrorCallback | undefined
   ) {
@@ -352,8 +354,12 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
       return;
     }
 
-    // 计算下一次轮询间隔（使用 pollCountRef）
-    const interval = getPollInterval(pollCountRef.current, optionsRef.current);
+    // 成功轮询后计数已经递增。退避从第一个配置间隔开始，
+    // 因此调度时使用从 0 开始的已完成轮询索引。
+    const interval = getPollInterval(
+      Math.max(pollCountRef.current - 1, 0),
+      optionsRef.current
+    );
     
     // 清除之前的定时器
     if (timeoutIdRef.current) {
@@ -372,13 +378,16 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
         scheduleNextPoll(latestRun, currentOnError);
       }
     }, interval);
-  }
+  }, []);
 
   // ========================================
   // 执行单次轮询
   // ========================================
   const poll = useCallback(async () => {
-    if (!runId) {
+    // React state updates are asynchronous. The ref exposes a newly created
+    // task ID to the immediate first poll without waiting for another render.
+    const currentRunId = runIdRef.current;
+    if (!currentRunId) {
       return;
     }
 
@@ -395,7 +404,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
     signalRef.current = abortControllerRef.current.signal;
 
     try {
-      const result = await getAgentRun(runId, {
+      const result = await getAgentRun(currentRunId, {
         signal: signalRef.current,
       });
       
@@ -451,7 +460,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
     } finally {
       setIsLoading(false);
     }
-  }, [runId, onComplete, onError, stopPolling]);
+  }, [onComplete, onError, scheduleNextPoll, stopPolling]);
 
   // 同步 poll ref
   useEffect(() => {
@@ -504,6 +513,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
         });
         
         setRunId(result.run_id);
+        runIdRef.current = result.run_id;
         const initialRun: AgentRun = {
           run_id: result.run_id,
           project_id: projectId,
@@ -570,6 +580,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
   useEffect(() => {
     if (runId && autoPoll && !isPollingRef.current) {
       // 如果有初始 runId，启动轮询
+      runIdRef.current = runId;
       startPolling();
     }
   }, [runId, autoPoll, startPolling]);

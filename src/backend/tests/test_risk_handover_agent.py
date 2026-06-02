@@ -402,7 +402,42 @@ class TestJsonParsing:
         assert result.risks[0].risk_type == RiskType.OTHER  # 默认值
         assert result.risks[0].severity == SeverityLevel.LOW  # 默认值
         assert len(result.verification_questions) == 0  # 没有有效项
-    
+
+    def test_build_result_from_json_normalizes_invalid_llm_enums(self):
+        """
+        测试场景：LLM JSON 包含非法枚举值
+        预期结果：所有枚举字段归一化为安全默认值
+        """
+        service = RiskHandoverAgentService(MagicMock(), "test-project")
+
+        json_data = {
+            "risks": [
+                {
+                    "name": "枚举值异常",
+                    "risk_type": "critical",
+                    "severity": "urgent",
+                    "probability": "certain",
+                    "evidence_level": "confirmed",
+                }
+            ],
+            "handover_checklist": [
+                {
+                    "item_name": "检查异常状态",
+                    "description": "LLM 返回了未定义状态",
+                    "category": "其他",
+                    "status": "done",
+                }
+            ],
+        }
+
+        result = service._build_result_from_json(json_data)
+
+        assert result.risks[0].risk_type == RiskType.OTHER
+        assert result.risks[0].severity == SeverityLevel.LOW
+        assert result.risks[0].probability == ProbabilityLevel.LOW
+        assert result.risks[0].evidence_level == RiskEvidenceLevel.SPECULATION
+        assert result.handover_checklist[0].status == ChecklistItemStatus.PENDING
+
     def test_build_result_from_json_string_materials(self):
         """
         测试场景：missing_materials 是字符串而不是数组

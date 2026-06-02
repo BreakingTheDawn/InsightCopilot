@@ -19,7 +19,7 @@ import logging
 import json
 import re
 import asyncio
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple, Type, TypeVar
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -56,6 +56,20 @@ from app.config import get_settings
 # 日志配置
 # ========================================
 logger = logging.getLogger(__name__)
+
+
+# ========================================
+# LLM 枚举值归一化
+# ========================================
+EnumType = TypeVar("EnumType", bound=Enum)
+
+
+def _normalize_enum(value: Any, enum_type: Type[EnumType], default: EnumType) -> EnumType:
+    """将不可信的 LLM 枚举值限制在已定义范围内。"""
+    try:
+        return enum_type(value)
+    except (TypeError, ValueError):
+        return default
 
 
 # ========================================
@@ -215,7 +229,7 @@ class RiskHandoverResult:
     suggested_next_actions: List[str] = field(default_factory=list)
 
     # 可信度等级
-    confidence_level: str = "high"
+    confidence_level: str = "medium"
     # 资料健康度评分
     material_health_score: Optional[int] = None
     # 是否有健康度警告
@@ -893,10 +907,14 @@ Output your response as a single JSON object. Do NOT include any text outside th
 
             risk = RiskItem(
                 name=risk_data.get("name", ""),
-                risk_type=risk_data.get("risk_type", RiskType.OTHER),
-                severity=risk_data.get("severity", SeverityLevel.LOW),
-                probability=risk_data.get("probability", ProbabilityLevel.LOW),
-                evidence_level=risk_data.get("evidence_level", RiskEvidenceLevel.SPECULATION),
+                risk_type=_normalize_enum(risk_data.get("risk_type"), RiskType, RiskType.OTHER),
+                severity=_normalize_enum(risk_data.get("severity"), SeverityLevel, SeverityLevel.LOW),
+                probability=_normalize_enum(risk_data.get("probability"), ProbabilityLevel, ProbabilityLevel.LOW),
+                evidence_level=_normalize_enum(
+                    risk_data.get("evidence_level"),
+                    RiskEvidenceLevel,
+                    RiskEvidenceLevel.SPECULATION,
+                ),
                 evidence_sources=risk_data.get("evidence_sources", []),
                 impact_scope=risk_data.get("impact_scope", ""),
                 verification_method=risk_data.get("verification_method", ""),
@@ -931,6 +949,11 @@ Output your response as a single JSON object. Do NOT include any text outside th
                 item_name=item_data.get("item_name", ""),
                 description=item_data.get("description", ""),
                 category=item_data.get("category", "其他"),
+                status=_normalize_enum(
+                    item_data.get("status"),
+                    ChecklistItemStatus,
+                    ChecklistItemStatus.PENDING,
+                ),
                 verification_method=item_data.get("verification_method", ""),
                 citation_refs=item_data.get("citation_refs", []),
             )

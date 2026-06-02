@@ -11,8 +11,8 @@ import {
   FileAsset,
   FileAssetListResponse,
   FileUploadResponse,
+  FileUploadPolicy,
   FileDeleteResponse,
-  SearchRequest,
   SearchResponse,
   ProjectIndexResponse,
   ApiError,
@@ -24,7 +24,6 @@ import {
   ChatMessageListResponse,
   AgentRun,
   AgentRunCreateResponse,
-  AgentRunCreateRequest,
   AgentRunType,
   FeedbackCreate,
   FeedbackResponse,
@@ -176,6 +175,20 @@ export async function deleteProject(projectId: string): Promise<void> {
 // ----------------------------------------
 // 文件 API
 // ----------------------------------------
+
+/**
+ * 获取后端维护的运行时上传策略
+ */
+export async function getFileUploadPolicy(): Promise<FileUploadPolicy> {
+  const response = await fetch(`${API_BASE_URL}/api/files/upload-policy`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+  return handleResponse<FileUploadPolicy>(response);
+}
 
 /**
  * 上传文件到项目

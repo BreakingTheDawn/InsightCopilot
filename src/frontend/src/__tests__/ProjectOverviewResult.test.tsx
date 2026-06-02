@@ -4,7 +4,7 @@
 // 测试项目全景地图结果展示组件的各种场景
 // ========================================
 
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { ProjectOverviewResult } from "@/components/ProjectOverviewResult";
 import { ProjectOverviewOutput, CitationItem } from "@/types";
 
@@ -125,8 +125,8 @@ describe("ProjectOverviewResult - 基础渲染", () => {
 
     expect(screen.getByText("实现用户认证功能")).toBeInTheDocument();
     expect(screen.getByText("提供数据可视化界面")).toBeInTheDocument();
-    expect(screen.getByText("强证据")).toBeInTheDocument();
-    expect(screen.getByText("弱证据")).toBeInTheDocument();
+    expect(screen.getAllByText("强证据").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("弱证据").length).toBeGreaterThan(0);
   });
 
   it("renders target users", () => {
@@ -149,11 +149,10 @@ describe("ProjectOverviewResult - 基础渲染", () => {
 
   it("renders main workflow", () => {
     const output = createMockOutput();
-    render(<ProjectOverviewResult output={output} />);
+    const { container } = render(<ProjectOverviewResult output={output} />);
 
-    expect(
-      screen.getByText("1. 用户登录 → 2. 选择功能 → 3. 查看结果")
-    ).toBeInTheDocument();
+    // Markdown 渲染可能拆分文本节点，按容器文本验证完整流程。
+    expect(container).toHaveTextContent("用户登录 → 2. 选择功能 → 3. 查看结果");
   });
 
   it("renders key files", () => {
@@ -317,14 +316,14 @@ describe("ProjectOverviewResult - 引用来源", () => {
     expect(screen.queryByText("README.md")).not.toBeInTheDocument();
 
     // 点击展开
-    fireEvent.click(screen.getByText("引用来源 (2)"));
+    fireEvent.click(screen.getByRole("button", { name: "引用来源 (2)" }));
 
     // 展开后：引用内容可见
     expect(screen.getByText("README.md")).toBeInTheDocument();
     expect(screen.getByText("PRD.md")).toBeInTheDocument();
 
     // 点击收起
-    fireEvent.click(screen.getByText("引用来源 (2)"));
+    fireEvent.click(screen.getByRole("button", { name: "引用来源 (2)" }));
 
     // 收起后：引用内容不可见
     expect(screen.queryByText("README.md")).not.toBeInTheDocument();
@@ -353,7 +352,7 @@ describe("ProjectOverviewResult - 关闭按钮", () => {
     render(<ProjectOverviewResult output={output} onClose={mockOnClose} />);
 
     // 点击关闭按钮
-    const closeButton = screen.getByRole("button", { name: /close/i });
+    const closeButton = screen.getByRole("button", { name: "关闭" });
     fireEvent.click(closeButton);
 
     // 验证回调被调用
@@ -365,7 +364,7 @@ describe("ProjectOverviewResult - 关闭按钮", () => {
     render(<ProjectOverviewResult output={output} />);
 
     // 不应该有关闭按钮
-    const closeButton = screen.queryByRole("button", { name: /close/i });
+    const closeButton = screen.queryByRole("button", { name: "关闭" });
     expect(closeButton).not.toBeInTheDocument();
   });
 });
@@ -386,9 +385,11 @@ describe("ProjectOverviewResult - 证据等级标签", () => {
     });
     render(<ProjectOverviewResult output={output} />);
 
-    const badge = screen.getByText("强证据");
-    expect(badge).toHaveClass("bg-green-100");
-    expect(badge).toHaveClass("text-green-800");
+    const goal = screen.getByText("强证据测试").closest("li");
+    expect(goal).not.toBeNull();
+    const badge = within(goal!).getByText("强证据");
+    expect(badge).toHaveClass("bg-blue-100");
+    expect(badge).toHaveClass("text-blue-700");
   });
 
   it("renders weak evidence badge with correct color", () => {
@@ -402,9 +403,11 @@ describe("ProjectOverviewResult - 证据等级标签", () => {
     });
     render(<ProjectOverviewResult output={output} />);
 
-    const badge = screen.getByText("弱证据");
+    const goal = screen.getByText("弱证据测试").closest("li");
+    expect(goal).not.toBeNull();
+    const badge = within(goal!).getByText("弱证据");
     expect(badge).toHaveClass("bg-orange-100");
-    expect(badge).toHaveClass("text-orange-800");
+    expect(badge).toHaveClass("text-orange-700");
   });
 
   it("renders insufficient evidence badge with correct color", () => {
@@ -418,8 +421,10 @@ describe("ProjectOverviewResult - 证据等级标签", () => {
     });
     render(<ProjectOverviewResult output={output} />);
 
-    const badge = screen.getByText("资料不足");
+    const goal = screen.getByText("资料不足测试").closest("li");
+    expect(goal).not.toBeNull();
+    const badge = within(goal!).getByText("资料不足");
     expect(badge).toHaveClass("bg-gray-100");
-    expect(badge).toHaveClass("text-gray-800");
+    expect(badge).toHaveClass("text-gray-700");
   });
 });

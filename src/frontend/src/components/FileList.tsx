@@ -15,10 +15,9 @@ import { FileAsset, FileDeleteResponse } from "@/types";
 interface FileListProps {
   projectId: string;
   onFileDelete?: (fileId: string) => void;
-  onRefresh?: () => void;
 }
 
-export function FileList({ projectId, onFileDelete, onRefresh }: FileListProps) {
+export function FileList({ projectId, onFileDelete }: FileListProps) {
   // 文件列表
   const [files, setFiles] = useState<FileAsset[]>([]);
   

@@ -15,6 +15,7 @@ from typing import Dict, Any
 from uuid import uuid4
 
 from app.main import app
+from app.database import get_db
 from app.models.agent_run import AgentRun, AgentRunStatus, AgentType
 
 
@@ -153,10 +154,16 @@ class TestRiskHandoverAPI:
         mock_db.commit = AsyncMock()
         mock_db.refresh = AsyncMock(side_effect=lambda x: x)
         
-        # 模拟任务执行
-        with patch('app.api.agents.get_db', return_value=mock_db):
-            with patch('app.api.agents.create_agent_run', return_value=create_mock_agent_run()):
-                with patch('app.api.agents.execute_agent_task', new_callable=AsyncMock):
+        # 覆盖 FastAPI 依赖并阻止后台任务访问真实数据库。
+        async def override_get_db():
+            yield mock_db
+
+        original_overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_db] = override_get_db
+
+        try:
+            with patch('app.api.agents.create_agent_run', new_callable=AsyncMock, return_value=create_mock_agent_run()):
+                with patch('app.api.agents._execute_agent_background', new_callable=AsyncMock):
                     async with AsyncClient(
                         transport=ASGITransport(app=app),
                         base_url="http://testserver"
@@ -168,8 +175,10 @@ class TestRiskHandoverAPI:
                         
                         assert response.status_code in [201, 202], f"状态码: {response.status_code}, 响应: {response.text}"
                         data = response.json()
-                        assert "run_id" in data
-                        print(f"✓ 任务创建成功，run_id: {data.get('run_id')}")
+                        assert "id" in data
+                        print(f"✓ 任务创建成功，id: {data.get('id')}")
+        finally:
+            app.dependency_overrides = original_overrides
     
     @pytest.mark.asyncio
     async def test_get_risk_handover_task_status(self):
@@ -191,13 +200,19 @@ class TestRiskHandoverAPI:
         
         mock_db.execute = AsyncMock(side_effect=mock_execute)
         
-        with patch('app.api.agents.get_db', return_value=mock_db):
+        async def override_get_db():
+            yield mock_db
+
+        original_overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_db] = override_get_db
+
+        try:
             async with AsyncClient(
                 transport=ASGITransport(app=app),
                 base_url="http://testserver"
             ) as client:
                 response = await client.get(
-                    f"/api/projects/test-project/agents/runs/{mock_run.id}"
+                    f"/api/agent-runs/{mock_run.id}"
                 )
                 
                 assert response.status_code == 200, f"状态码: {response.status_code}"
@@ -206,6 +221,8 @@ class TestRiskHandoverAPI:
                 assert data["output"] is not None
                 assert "risks" in data["output"]
                 print("✓ 任务状态查询成功")
+        finally:
+            app.dependency_overrides = original_overrides
     
     @pytest.mark.asyncio
     async def test_task_not_found(self):
@@ -222,17 +239,25 @@ class TestRiskHandoverAPI:
         
         mock_db.execute = AsyncMock(side_effect=mock_execute)
         
-        with patch('app.api.agents.get_db', return_value=mock_db):
+        async def override_get_db():
+            yield mock_db
+
+        original_overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_db] = override_get_db
+
+        try:
             async with AsyncClient(
                 transport=ASGITransport(app=app),
                 base_url="http://testserver"
             ) as client:
                 response = await client.get(
-                    "/api/projects/test-project/agents/runs/nonexistent-id"
+                    "/api/agent-runs/nonexistent-id"
                 )
                 
                 assert response.status_code == 404
                 print("✓ 不存在的任务返回 404")
+        finally:
+            app.dependency_overrides = original_overrides
     
     @pytest.mark.asyncio
     async def test_task_failed_status(self):
@@ -255,13 +280,19 @@ class TestRiskHandoverAPI:
         
         mock_db.execute = AsyncMock(side_effect=mock_execute)
         
-        with patch('app.api.agents.get_db', return_value=mock_db):
+        async def override_get_db():
+            yield mock_db
+
+        original_overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_db] = override_get_db
+
+        try:
             async with AsyncClient(
                 transport=ASGITransport(app=app),
                 base_url="http://testserver"
             ) as client:
                 response = await client.get(
-                    f"/api/projects/test-project/agents/runs/{mock_run.id}"
+                    f"/api/agent-runs/{mock_run.id}"
                 )
                 
                 assert response.status_code == 200
@@ -269,6 +300,8 @@ class TestRiskHandoverAPI:
                 assert data["status"] == "failed"
                 assert data["error_message"] == "LLM 调用超时"
                 print("✓ 失败任务状态返回正确")
+        finally:
+            app.dependency_overrides = original_overrides
 
 
 # ========================================

@@ -8,7 +8,11 @@
 # ========================================
 
 import os
+import ntpath
+import tempfile
 import aiofiles
+from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Optional
 from fastapi import (
     APIRouter,
@@ -19,17 +23,18 @@ from fastapi import (
     File,
     Query,
 )
-from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete
 
 from app.database import get_db
 from app.config import get_settings
+from app.file_contract import resolve_contained_upload_path
 from app.models.project import Project
 from app.models.file_asset import FileAsset
 from app.schemas.file_asset import (
     FileAssetResponse,
     FileAssetListResponse,
+    UploadPolicyResponse,
     FileUploadResponse,
     FileDeleteResponse,
     ProjectIndexResponse,
@@ -42,19 +47,28 @@ settings = get_settings()
 # 创建路由
 router = APIRouter()
 
-# 支持的文件类型
-ALLOWED_EXTENSIONS = {".md", ".txt", ".pdf", ".docx"}
-ALLOWED_CONTENT_TYPES = {
-    "text/markdown",
-    "text/plain",
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-}
-
-
 # ========================================
 # 辅助函数
 # ========================================
+
+UPLOAD_CHUNK_SIZE_BYTES = 1024 * 1024
+
+
+@dataclass(frozen=True)
+class _StoredUpload:
+    """Filesystem result returned after an upload is atomically finalized."""
+
+    file_name: str
+    file_size: int
+    storage_path: str
+
+
+def _get_allowed_extensions() -> List[str]:
+    """
+    从配置读取允许上传的文件扩展名
+    """
+    return [extension.lower() for extension in settings.ALLOWED_FILE_TYPES]
+
 
 def _get_file_extension(filename: str) -> str:
     """
@@ -74,27 +88,9 @@ def _is_allowed_file(filename: str, content_type: Optional[str] = None) -> bool:
     返回：
     - 是否允许上传
     """
-    # 检查文件扩展名
+    # 以扩展名为准，避免浏览器 MIME 类型差异导致契约不一致
     ext = _get_file_extension(filename)
-    if ext not in ALLOWED_EXTENSIONS:
-        return False
-    
-    # 检查 MIME 类型（如果提供）
-    if content_type:
-        # 允许常见的 MIME 类型映射
-        ext_to_content_type = {
-            ".md": ["text/markdown", "text/plain"],
-            ".txt": ["text/plain"],
-            ".pdf": ["application/pdf"],
-            ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-        }
-        
-        allowed_types = ext_to_content_type.get(ext, [])
-        if content_type not in allowed_types and content_type != "application/octet-stream":
-            # 某些客户端可能发送 application/octet-stream，放宽检查
-            pass
-    
-    return True
+    return ext in _get_allowed_extensions()
 
 
 def _get_file_type_from_extension(filename: str) -> Optional[str]:
@@ -102,19 +98,44 @@ def _get_file_type_from_extension(filename: str) -> Optional[str]:
     从文件扩展名推断文件类型
     
     返回：
-    - md, txt, pdf, docx 或 None
+    - 配置允许的扩展名（不含点号）或 None
     """
     ext = _get_file_extension(filename)
-    ext_to_type = {
-        ".md": "md",
-        ".txt": "txt",
-        ".pdf": "pdf",
-        ".docx": "docx",
-    }
-    return ext_to_type.get(ext)
+    if ext not in _get_allowed_extensions():
+        return None
+    return ext.lstrip(".")
 
 
-def _ensure_upload_dir(project_id: str) -> str:
+def _require_contained_path(path: Path, directory: Path) -> Path:
+    """Resolve a path and reject any value outside its intended directory."""
+    try:
+        return resolve_contained_upload_path(path, directory)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="文件存储路径无效",
+        ) from exc
+
+
+def _sanitize_upload_filename(filename: str) -> str:
+    """Accept plain basenames only; reject traversal and platform-specific paths."""
+    if not filename or filename in {".", ".."}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="文件名不能为空或点路径",
+        )
+
+    drive, _ = ntpath.splitdrive(filename)
+    if drive or "/" in filename or "\\" in filename:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="文件名不能包含路径信息",
+        )
+
+    return filename
+
+
+def _ensure_upload_dir(project_id: str) -> Path:
     """
     确保项目的上传目录存在
     
@@ -124,9 +145,10 @@ def _ensure_upload_dir(project_id: str) -> str:
     返回：
     - 目录路径
     """
-    # 使用 settings.UPLOAD_DIR
-    upload_dir = os.path.join(settings.UPLOAD_DIR, project_id)
-    os.makedirs(upload_dir, exist_ok=True)
+    # 项目目录本身也要经过 containment 校验，避免未来接入非 UUID ID 时退化。
+    upload_root = Path(settings.UPLOAD_DIR).resolve()
+    upload_dir = _require_contained_path(upload_root / project_id, upload_root)
+    upload_dir.mkdir(parents=True, exist_ok=True)
     return upload_dir
 
 
@@ -135,6 +157,110 @@ def _get_max_file_size_bytes() -> int:
     获取最大文件大小（字节）
     """
     return settings.MAX_FILE_SIZE_MB * 1024 * 1024
+
+
+def _resolve_storage_path(upload_dir: Path, filename: str) -> Path:
+    """Atomically reserve a contained final path and suffix collisions deterministically."""
+    base_name = _sanitize_upload_filename(filename)
+    storage_path = _require_contained_path(upload_dir / base_name, upload_dir)
+    counter = 1
+
+    while True:
+        try:
+            # O_EXCL turns candidate selection into one atomic filesystem operation.
+            file_descriptor = os.open(
+                storage_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+        except FileExistsError:
+            name, extension = os.path.splitext(base_name)
+            storage_path = _require_contained_path(
+                upload_dir / f"{name}_{counter}{extension}",
+                upload_dir,
+            )
+            counter += 1
+            continue
+
+        os.close(file_descriptor)
+        return storage_path
+
+
+async def _store_upload(file: UploadFile, upload_dir: Path) -> _StoredUpload:
+    """Stream one upload to a temporary file, enforce limits, then finalize it."""
+    filename = _sanitize_upload_filename(file.filename)
+    resolved_upload_dir = Path(upload_dir).resolve()
+    resolved_upload_dir.mkdir(parents=True, exist_ok=True)
+    file_descriptor, temp_name = tempfile.mkstemp(
+        prefix=".upload-",
+        suffix=".tmp",
+        dir=str(resolved_upload_dir),
+    )
+    os.close(file_descriptor)
+    temp_path = _require_contained_path(Path(temp_name), resolved_upload_dir)
+    file_size = 0
+
+    try:
+        async with aiofiles.open(temp_path, "wb") as temp_file:
+            while chunk := await file.read(UPLOAD_CHUNK_SIZE_BYTES):
+                file_size += len(chunk)
+                if file_size > _get_max_file_size_bytes():
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"文件大小超过限制。最大允许: {settings.MAX_FILE_SIZE_MB} MB",
+                    )
+                await temp_file.write(chunk)
+
+        if file_size == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="文件不能为空",
+            )
+
+        storage_path = _resolve_storage_path(resolved_upload_dir, filename)
+        try:
+            # The destination is our atomically reserved placeholder, so replacement
+            # cannot overwrite another upload selected by a concurrent worker.
+            os.replace(temp_path, storage_path)
+        except Exception:
+            storage_path.unlink(missing_ok=True)
+            raise
+
+        return _StoredUpload(
+            file_name=storage_path.name,
+            file_size=file_size,
+            storage_path=str(storage_path),
+        )
+    except Exception:
+        temp_path.unlink(missing_ok=True)
+        raise
+
+
+def _cleanup_stored_uploads(stored_uploads: List[_StoredUpload]) -> None:
+    """Remove finalized files whose database records could not be committed."""
+    for stored_upload in stored_uploads:
+        try:
+            storage_path = _require_contained_path(
+                Path(stored_upload.storage_path),
+                Path(settings.UPLOAD_DIR),
+            )
+            storage_path.unlink(missing_ok=True)
+        except (HTTPException, OSError):
+            # Cleanup is best effort; never broaden deletion outside UPLOAD_DIR.
+            pass
+
+
+def _build_file_asset(project_id: str, stored_upload: _StoredUpload) -> FileAsset:
+    """Create the database record for one finalized upload."""
+    return FileAsset(
+        project_id=project_id,
+        file_name=stored_upload.file_name,
+        file_type=_get_file_type_from_extension(stored_upload.file_name),
+        file_size=stored_upload.file_size,
+        storage_path=stored_upload.storage_path,
+        parse_status="uploaded",
+        chunk_count=0,
+    )
 
 
 # ========================================
@@ -172,6 +298,24 @@ async def _get_project_or_404(
 
 
 # ========================================
+# 上传策略
+# ========================================
+
+@router.get(
+    "/files/upload-policy",
+    response_model=UploadPolicyResponse,
+    summary="获取上传策略",
+    description="返回后端运行时允许的文件扩展名和单文件大小限制",
+)
+async def get_upload_policy() -> UploadPolicyResponse:
+    """Expose the runtime upload contract to clients."""
+    return UploadPolicyResponse(
+        allowed_extensions=_get_allowed_extensions(),
+        max_file_size_mb=settings.MAX_FILE_SIZE_MB,
+    )
+
+
+# ========================================
 # 上传文件
 # ========================================
 
@@ -180,7 +324,7 @@ async def _get_project_or_404(
     response_model=FileUploadResponse,
     status_code=status.HTTP_201_CREATED,
     summary="上传文件",
-    description="上传文件到指定项目，支持 .md, .txt, .pdf, .docx 格式"
+    description="上传文件到指定项目，支持配置允许的文档与文本源码格式"
 )
 async def upload_file(
     project_id: str,
@@ -198,74 +342,35 @@ async def upload_file(
     - .txt - 纯文本
     - .pdf - PDF 文档
     - .docx - Word 文档
+    - 文本源码 - .py, .js, .ts, .tsx, .jsx, .json, .yaml, .yml
     
     返回上传的文件信息
     """
     # 验证项目是否存在
     project = await _get_project_or_404(project_id, db)
     
-    # 验证文件名
-    if not file.filename:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="文件名不能为空"
-        )
+    # 验证文件名，禁止客户端将任何路径信息带入存储路径。
+    filename = _sanitize_upload_filename(file.filename)
     
     # 验证文件类型
-    if not _is_allowed_file(file.filename, file.content_type):
+    if not _is_allowed_file(filename, file.content_type):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"不支持的文件类型。仅支持: {', '.join(ALLOWED_EXTENSIONS)}"
+            detail=f"不支持的文件类型。仅支持: {', '.join(_get_allowed_extensions())}"
         )
     
-    # 读取文件内容并检查大小
-    max_size = _get_max_file_size_bytes()
-    file_content = await file.read()
-    file_size = len(file_content)
-    
-    if file_size > max_size:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"文件大小超过限制。最大允许: {settings.MAX_FILE_SIZE_MB} MB"
-        )
-    
-    if file_size == 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="文件不能为空"
-        )
-    
-    # 确保上传目录存在
+    # 流式写入同目录临时文件，并在成功后原子移动到最终路径。
     upload_dir = _ensure_upload_dir(project_id)
+    stored_upload = await _store_upload(file, upload_dir)
     
-    # 构建存储路径
-    # 使用原始文件名，如果已存在，添加数字后缀
-    base_name = file.filename
-    storage_path = os.path.join(upload_dir, base_name)
-    counter = 1
-    
-    while os.path.exists(storage_path):
-        name, ext = os.path.splitext(base_name)
-        storage_path = os.path.join(upload_dir, f"{name}_{counter}{ext}")
-        counter += 1
-    
-    # 异步写入文件
-    async with aiofiles.open(storage_path, "wb") as f:
-        await f.write(file_content)
-    
-    # 创建 FileAsset 记录
-    file_asset = FileAsset(
-        project_id=project_id,
-        file_name=os.path.basename(storage_path),
-        file_type=_get_file_type_from_extension(storage_path),
-        file_size=file_size,
-        storage_path=storage_path,
-        parse_status="uploaded",
-        chunk_count=0
-    )
-    
-    db.add(file_asset)
-    await db.commit()
+    # 创建并提交 FileAsset 记录。落盘后的任何数据库异常都要删除孤立文件。
+    try:
+        file_asset = _build_file_asset(project_id, stored_upload)
+        db.add(file_asset)
+        await db.commit()
+    except Exception:
+        _cleanup_stored_uploads([stored_upload])
+        raise
     await db.refresh(file_asset)
     
     return file_asset
@@ -299,58 +404,31 @@ async def upload_files_batch(
     await _get_project_or_404(project_id, db)
     
     uploaded_files: List[FileAsset] = []
+    stored_uploads: List[_StoredUpload] = []
     
-    for file in files:
-        # 验证文件名
-        if not file.filename:
-            continue
+    try:
+        for file in files:
+            try:
+                # Batch keeps partial success: invalid, empty, and oversized files are skipped.
+                filename = _sanitize_upload_filename(file.filename)
+                if not _is_allowed_file(filename, file.content_type):
+                    continue
+                stored_upload = await _store_upload(file, _ensure_upload_dir(project_id))
+            except HTTPException:
+                continue
+
+            # 先记录已落盘文件，确保后续模型或数据库异常可以清理它。
+            stored_uploads.append(stored_upload)
+            file_asset = _build_file_asset(project_id, stored_upload)
+
+            db.add(file_asset)
+            uploaded_files.append(file_asset)
         
-        # 验证文件类型
-        if not _is_allowed_file(file.filename, file.content_type):
-            continue
-        
-        # 读取文件内容
-        file_content = await file.read()
-        file_size = len(file_content)
-        
-        # 验证文件大小
-        max_size = _get_max_file_size_bytes()
-        if file_size > max_size or file_size == 0:
-            continue
-        
-        # 确保上传目录存在
-        upload_dir = _ensure_upload_dir(project_id)
-        
-        # 构建存储路径
-        base_name = file.filename
-        storage_path = os.path.join(upload_dir, base_name)
-        counter = 1
-        
-        while os.path.exists(storage_path):
-            name, ext = os.path.splitext(base_name)
-            storage_path = os.path.join(upload_dir, f"{name}_{counter}{ext}")
-            counter += 1
-        
-        # 异步写入文件
-        async with aiofiles.open(storage_path, "wb") as f:
-            await f.write(file_content)
-        
-        # 创建 FileAsset 记录
-        file_asset = FileAsset(
-            project_id=project_id,
-            file_name=os.path.basename(storage_path),
-            file_type=_get_file_type_from_extension(storage_path),
-            file_size=file_size,
-            storage_path=storage_path,
-            parse_status="uploaded",
-            chunk_count=0
-        )
-        
-        db.add(file_asset)
-        uploaded_files.append(file_asset)
-    
-    # 批量提交
-    await db.commit()
+        # 批量提交
+        await db.commit()
+    except Exception:
+        _cleanup_stored_uploads(stored_uploads)
+        raise
     
     # 刷新所有上传的文件
     for file_asset in uploaded_files:
@@ -488,8 +566,14 @@ async def delete_file(
             detail=f"文件不存在: {file_id}"
         )
     
-    # 获取存储路径
-    storage_path = file_asset.storage_path
+    # 历史记录可能含越界路径。数据库记录仍可删除，但不得 unlink 上传根目录外文件。
+    try:
+        storage_path = _require_contained_path(
+            Path(file_asset.storage_path),
+            Path(settings.UPLOAD_DIR),
+        )
+    except HTTPException:
+        storage_path = None
     
     # 从数据库删除
     await db.delete(file_asset)
@@ -497,13 +581,14 @@ async def delete_file(
     
     # 从本地文件系统删除
     try:
-        if os.path.exists(storage_path):
-            os.remove(storage_path)
+        if storage_path and storage_path.exists():
+            storage_path.unlink()
             
             # 如果目录为空，删除目录
-            dir_path = os.path.dirname(storage_path)
-            if os.path.exists(dir_path) and not os.listdir(dir_path):
-                os.rmdir(dir_path)
+            upload_root = Path(settings.UPLOAD_DIR).resolve()
+            dir_path = storage_path.parent
+            if dir_path != upload_root and dir_path.exists() and not any(dir_path.iterdir()):
+                dir_path.rmdir()
     except Exception as e:
         # 文件删除失败不影响数据库操作，记录日志即可
         # 子阶段 A 不引入日志系统，所以直接忽略
@@ -560,6 +645,12 @@ async def parse_file(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"文件正在处理中: {file_asset.parse_status}"
         )
+
+    # 历史数据库记录也必须服从当前上传根目录，禁止解析外部文件。
+    storage_path = _require_contained_path(
+        Path(file_asset.storage_path),
+        Path(settings.UPLOAD_DIR),
+    )
     
     # 导入服务（延迟导入避免循环依赖）
     from app.services.document_parser import create_parser
@@ -575,7 +666,7 @@ async def parse_file(
         # 1. 解析文件
         parser = create_parser()
         parse_result = parser.parse(
-            file_path=file_asset.storage_path,
+            file_path=str(storage_path),
             file_type_hint=file_asset.file_type
         )
         

@@ -154,7 +154,11 @@ Now inspect the current codebase and propose a minimal implementation plan befor
 任务：
 
 - 文件上传接口
+- 运行时上传规则接口
 - 文件保存逻辑
+- 文件名路径隔离和分块大小限制
+- 同名目标路径原子占用和请求级异常清理
+- 前端按运行时规则过滤超限文件
 - FileAsset 数据模型
 - Markdown / TXT / PDF / DOCX 解析
 - 文档切片
@@ -237,6 +241,8 @@ Now inspect the current codebase and propose a minimal implementation plan befor
 ## 7.6 第六阶段：调用链分析 MVP
 
 目标：实现候选调用链分析。
+
+> 当前 v0.2 实现状态：候选文件召回和长上下文组装已经完成；逐步调用链生成仍是后续任务。验收时不得把候选文件列表等同于已确认调用链。
 
 任务：
 

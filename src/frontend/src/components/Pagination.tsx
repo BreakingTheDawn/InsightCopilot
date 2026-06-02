@@ -37,11 +37,6 @@ export function Pagination({
   // 计算总页数
   const totalPages = Math.ceil(total / pageSize);
   
-  // 如果没有数据或只有一页，不显示分页
-  if (total === 0 || totalPages <= 1) {
-    return null;
-  }
-
   // 计算显示的页码范围
   const getVisiblePages = useCallback(() => {
     const pages: number[] = [];
@@ -73,6 +68,11 @@ export function Pagination({
     
     return pages;
   }, [currentPage, totalPages]);
+
+  // 在所有 Hook 调用完成后隐藏不需要的分页控件
+  if (total === 0 || totalPages <= 1) {
+    return null;
+  }
 
   const visiblePages = getVisiblePages();
   const isFirstPage = currentPage === 0;

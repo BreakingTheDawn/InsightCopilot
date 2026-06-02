@@ -8,7 +8,9 @@
 from functools import lru_cache
 from typing import Optional, List, Dict, Any
 from pydantic_settings import BaseSettings
-from pydantic import Field
+from pydantic import Field, field_validator
+
+from app.file_contract import normalize_allowed_extensions
 
 
 class Settings(BaseSettings):
@@ -45,6 +47,29 @@ class Settings(BaseSettings):
     # ----------------------------------------
     UPLOAD_DIR: str = Field(default="./data/uploads", description="上传文件存储目录")
     MAX_FILE_SIZE_MB: int = Field(default=50, description="单个文件最大大小（MB）")
+    ALLOWED_FILE_TYPES: List[str] = Field(
+        default_factory=lambda: [
+            ".md",
+            ".txt",
+            ".pdf",
+            ".docx",
+            ".py",
+            ".js",
+            ".ts",
+            ".tsx",
+            ".jsx",
+            ".json",
+            ".yaml",
+            ".yml",
+        ],
+        description="允许上传的文件扩展名",
+    )
+
+    @field_validator("ALLOWED_FILE_TYPES")
+    @classmethod
+    def validate_allowed_file_types(cls, extensions: List[str]) -> List[str]:
+        """Keep the configured upload allowlist inside parser capabilities."""
+        return normalize_allowed_extensions(extensions)
 
     # ========================================
     # 大模型配置（统一接口）
@@ -263,6 +288,7 @@ class Settings(BaseSettings):
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "case_sensitive": True,
+        "extra": "ignore",
     }
 
 

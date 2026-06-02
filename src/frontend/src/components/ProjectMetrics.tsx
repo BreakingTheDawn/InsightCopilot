@@ -158,6 +158,15 @@ export function ProjectMetrics({ projectId }: ProjectMetricsProps) {
   });
 
   // ========================================
+  // 在渲染完成后触发分页刷新，避免在 effect 内同步更新状态
+  // ========================================
+  const onPaginationChange = useEffectEvent(() => {
+    if (!isLoading && !isRefreshing && metrics) {
+      loadData(false);
+    }
+  });
+
+  // ========================================
   // 组件挂载时加载数据
   // ========================================
   useEffect(() => {
@@ -169,9 +178,9 @@ export function ProjectMetrics({ projectId }: ProjectMetricsProps) {
   // 分页变化时重新加载数据
   // ========================================
   useEffect(() => {
-    if (!isLoading && !isRefreshing && metrics) {
-      loadData(false);
-    }
+    queueMicrotask(() => {
+      onPaginationChange();
+    });
   }, [lowQualityPage, hallucinationPage, lowCitationPage]);
 
   // ========================================
