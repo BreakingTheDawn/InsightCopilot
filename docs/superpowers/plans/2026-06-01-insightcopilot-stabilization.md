@@ -266,4 +266,3 @@ git status --short
 - [ ] Update global planning files with exact results.
 - [ ] Commit verified batches with focused messages.
 - [ ] Push `codex/stabilize-insightcopilot`.
-

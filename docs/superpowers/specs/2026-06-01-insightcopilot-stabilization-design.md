@@ -131,4 +131,3 @@ cd ..\backend
 ```
 
 The coordinator will also run focused tests after each batch and review `git diff --check` before publishing.
-
