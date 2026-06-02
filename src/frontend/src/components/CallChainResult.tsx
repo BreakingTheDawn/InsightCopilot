@@ -106,7 +106,6 @@ function SectionTitle({
 // ========================================
 
 function CallStepCard({ step }: { step: CallChainStep }) {
-  const labelConfig = CALL_STEP_EVIDENCE_LABELS[step.evidence_level];
   
   // 根据证据等级选择边框颜色
   const borderColorClass = 

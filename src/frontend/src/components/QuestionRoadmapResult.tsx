@@ -373,7 +373,7 @@ export function QuestionRoadmapResult({
       {/* ======================================== */}
       <div className="p-6">
         <div className="space-y-6">
-          {output.phases.map((phase, idx) => (
+          {output.phases.map((phase) => (
             <PhaseCard
               key={phase.phase}
               phase={phase}

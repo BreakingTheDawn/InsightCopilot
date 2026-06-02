@@ -558,6 +558,7 @@ describe("useAgentRun", () => {
       });
 
       expect(result.current.isPolling).toBe(false);
+      expect(abortSignal?.aborted).toBe(true);
     });
   });
 

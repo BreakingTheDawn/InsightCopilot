@@ -12,7 +12,7 @@ import { useState, useEffect, useCallback, useEffectEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getProject } from "@/lib/api";
-import { Project, FileUploadResponse } from "@/types";
+import { Project } from "@/types";
 import { FileUpload } from "@/components/FileUpload";
 import { FileList } from "@/components/FileList";
 import { KnowledgeBaseTest } from "@/components/KnowledgeBaseTest";
@@ -76,7 +76,7 @@ export default function ProjectDetailPage() {
   // ========================================
   // 文件上传成功回调
   // ========================================
-  const handleUploadSuccess = useCallback((_files: FileUploadResponse[]) => {
+  const handleUploadSuccess = useCallback(() => {
     // 触发文件列表刷新
     setRefreshTrigger((prev) => prev + 1);
   }, []);
@@ -84,7 +84,7 @@ export default function ProjectDetailPage() {
   // ========================================
   // 文件删除回调
   // ========================================
-  const handleFileDelete = useCallback((_fileId: string) => {
+  const handleFileDelete = useCallback(() => {
     // 可以在这里显示删除成功提示
   }, []);
 

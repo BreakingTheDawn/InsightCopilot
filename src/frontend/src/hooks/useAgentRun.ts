@@ -336,7 +336,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
   // ========================================
   // 调度下一次轮询（内部函数，不使用 useCallback）
   // ========================================
-  function scheduleNextPoll(
+  const scheduleNextPoll = useCallback(function scheduleNextPoll(
     currentAgentRun: AgentRun | null,
     currentOnError: AgentRunErrorCallback | undefined
   ) {
@@ -372,7 +372,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
         scheduleNextPoll(latestRun, currentOnError);
       }
     }, interval);
-  }
+  }, []);
 
   // ========================================
   // 执行单次轮询
@@ -451,7 +451,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunReturn
     } finally {
       setIsLoading(false);
     }
-  }, [runId, onComplete, onError, stopPolling]);
+  }, [runId, onComplete, onError, scheduleNextPoll, stopPolling]);
 
   // 同步 poll ref
   useEffect(() => {

@@ -256,7 +256,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
-  } catch (err) {
+  } catch {
     // 降级方案
     const textarea = document.createElement("textarea");
     textarea.value = text;
