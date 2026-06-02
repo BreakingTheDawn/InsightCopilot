@@ -4,11 +4,12 @@
 # Keep upload validation, Settings, and text parsing aligned for source files.
 # ========================================
 
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -206,6 +207,101 @@ async def test_store_upload_stops_immediately_and_cleans_temp_file_on_size_limit
         files_api.UPLOAD_CHUNK_SIZE_BYTES,
     ]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_resolve_storage_path_reserves_unique_paths_for_same_name(tmp_path):
+    """Repeated reservations never return the same target path to concurrent workers."""
+    first_path = files_api._resolve_storage_path(tmp_path, "same.py")
+    second_path = files_api._resolve_storage_path(tmp_path, "same.py")
+
+    try:
+        assert first_path != second_path
+        assert first_path.exists()
+        assert second_path.exists()
+    finally:
+        first_path.unlink(missing_ok=True)
+        second_path.unlink(missing_ok=True)
+
+
+@pytest.mark.asyncio
+async def test_store_upload_cleans_reserved_path_when_finalize_fails(tmp_path, monkeypatch):
+    """A failed atomic finalize removes its temporary file and reserved placeholder."""
+    upload = UploadFile(filename="main.py", file=BytesIO(b"print('stored')\n"))
+
+    def fail_replace(source, destination):
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(files_api.os, "replace", fail_replace)
+
+    with pytest.raises(OSError, match="replace failed"):
+        await files_api._store_upload(upload, tmp_path)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+class _CommitFailureDb:
+    """Minimal database stub that fails after files have been finalized."""
+
+    def add(self, item):
+        pass
+
+    async def commit(self):
+        raise RuntimeError("commit failed")
+
+    async def refresh(self, item):
+        raise AssertionError("refresh must not run after a failed commit")
+
+
+async def _existing_project(project_id, db):
+    """Return a project placeholder for direct upload-route unit tests."""
+    return SimpleNamespace(id=project_id)
+
+
+@pytest.mark.asyncio
+async def test_upload_api_cleans_final_file_when_db_commit_fails(tmp_path, monkeypatch):
+    """Single upload removes a finalized file when its database record cannot commit."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(tmp_path),
+        ),
+    )
+    monkeypatch.setattr(files_api, "_get_project_or_404", _existing_project)
+
+    upload = UploadFile(filename="main.py", file=BytesIO(b"print('stored')\n"))
+
+    with pytest.raises(RuntimeError, match="commit failed"):
+        await files_api.upload_file("project-id", upload, _CommitFailureDb())
+
+    assert list((tmp_path / "project-id").iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_batch_upload_cleans_final_files_when_db_commit_fails(tmp_path, monkeypatch):
+    """Batch upload removes all finalized files when its database records cannot commit."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(tmp_path),
+        ),
+    )
+    monkeypatch.setattr(files_api, "_get_project_or_404", _existing_project)
+
+    uploads = [
+        UploadFile(filename="first.py", file=BytesIO(b"print('first')\n")),
+        UploadFile(filename="second.py", file=BytesIO(b"print('second')\n")),
+    ]
+
+    with pytest.raises(RuntimeError, match="commit failed"):
+        await files_api.upload_files_batch("project-id", uploads, _CommitFailureDb())
+
+    assert list((tmp_path / "project-id").iterdir()) == []
 
 
 async def _create_project(client: AsyncClient) -> str:

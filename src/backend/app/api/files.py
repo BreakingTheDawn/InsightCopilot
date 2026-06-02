@@ -160,20 +160,30 @@ def _get_max_file_size_bytes() -> int:
 
 
 def _resolve_storage_path(upload_dir: Path, filename: str) -> Path:
-    """Choose a contained final path and suffix collisions deterministically."""
+    """Atomically reserve a contained final path and suffix collisions deterministically."""
     base_name = _sanitize_upload_filename(filename)
     storage_path = _require_contained_path(upload_dir / base_name, upload_dir)
     counter = 1
 
-    while storage_path.exists():
-        name, extension = os.path.splitext(base_name)
-        storage_path = _require_contained_path(
-            upload_dir / f"{name}_{counter}{extension}",
-            upload_dir,
-        )
-        counter += 1
+    while True:
+        try:
+            # O_EXCL turns candidate selection into one atomic filesystem operation.
+            file_descriptor = os.open(
+                storage_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+        except FileExistsError:
+            name, extension = os.path.splitext(base_name)
+            storage_path = _require_contained_path(
+                upload_dir / f"{name}_{counter}{extension}",
+                upload_dir,
+            )
+            counter += 1
+            continue
 
-    return storage_path
+        os.close(file_descriptor)
+        return storage_path
 
 
 async def _store_upload(file: UploadFile, upload_dir: Path) -> _StoredUpload:
@@ -208,7 +218,13 @@ async def _store_upload(file: UploadFile, upload_dir: Path) -> _StoredUpload:
             )
 
         storage_path = _resolve_storage_path(resolved_upload_dir, filename)
-        os.replace(temp_path, storage_path)
+        try:
+            # The destination is our atomically reserved placeholder, so replacement
+            # cannot overwrite another upload selected by a concurrent worker.
+            os.replace(temp_path, storage_path)
+        except Exception:
+            storage_path.unlink(missing_ok=True)
+            raise
 
         return _StoredUpload(
             file_name=storage_path.name,
@@ -218,6 +234,20 @@ async def _store_upload(file: UploadFile, upload_dir: Path) -> _StoredUpload:
     except Exception:
         temp_path.unlink(missing_ok=True)
         raise
+
+
+def _cleanup_stored_uploads(stored_uploads: List[_StoredUpload]) -> None:
+    """Remove finalized files whose database records could not be committed."""
+    for stored_upload in stored_uploads:
+        try:
+            storage_path = _require_contained_path(
+                Path(stored_upload.storage_path),
+                Path(settings.UPLOAD_DIR),
+            )
+            storage_path.unlink(missing_ok=True)
+        except (HTTPException, OSError):
+            # Cleanup is best effort; never broaden deletion outside UPLOAD_DIR.
+            pass
 
 
 def _build_file_asset(project_id: str, stored_upload: _StoredUpload) -> FileAsset:
@@ -337,7 +367,11 @@ async def upload_file(
     file_asset = _build_file_asset(project_id, stored_upload)
     
     db.add(file_asset)
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception:
+        _cleanup_stored_uploads([stored_upload])
+        raise
     await db.refresh(file_asset)
     
     return file_asset
@@ -371,6 +405,7 @@ async def upload_files_batch(
     await _get_project_or_404(project_id, db)
     
     uploaded_files: List[FileAsset] = []
+    stored_uploads: List[_StoredUpload] = []
     
     for file in files:
         try:
@@ -387,9 +422,14 @@ async def upload_files_batch(
         
         db.add(file_asset)
         uploaded_files.append(file_asset)
+        stored_uploads.append(stored_upload)
     
     # 批量提交
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception:
+        _cleanup_stored_uploads(stored_uploads)
+        raise
     
     # 刷新所有上传的文件
     for file_asset in uploaded_files:
