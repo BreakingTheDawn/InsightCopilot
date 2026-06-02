@@ -14,6 +14,7 @@ from app.schemas.project import (
 from app.schemas.file_asset import (
     FileAssetResponse,
     FileAssetListResponse,
+    UploadPolicyResponse,
     FileUploadResponse,
     FileDeleteResponse,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "ProjectListResponse",
     "FileAssetResponse",
     "FileAssetListResponse",
+    "UploadPolicyResponse",
     "FileUploadResponse",
     "FileDeleteResponse",
     "SearchRequest",

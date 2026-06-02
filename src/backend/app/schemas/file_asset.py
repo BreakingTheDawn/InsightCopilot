@@ -137,6 +137,13 @@ class FileAssetListResponse(BaseModel):
 # 上传响应模型
 # ========================================
 
+class UploadPolicyResponse(BaseModel):
+    """Runtime upload contract exposed to API consumers."""
+
+    allowed_extensions: List[str] = Field(description="允许上传的文件扩展名")
+    max_file_size_mb: int = Field(description="单个文件最大大小（MB）")
+
+
 class FileUploadResponse(BaseModel):
     """
     文件上传的响应模型

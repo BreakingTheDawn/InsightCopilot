@@ -36,6 +36,7 @@ from app.models.file_asset import FileAsset
 from app.models.document_chunk import DocumentChunk
 from app.services.vector_store import VectorStoreFactory, VectorSearchResult
 from app.config import get_settings
+from app.file_contract import is_contained_upload_path
 
 
 # ========================================
@@ -840,7 +841,16 @@ class CandidateFileRecallService:
         - Optional[str]: 文件内容，如果读取失败返回 None
         """
         storage_path = file_asset.storage_path
-        if not storage_path or not os.path.exists(storage_path):
+        if not storage_path or not is_contained_upload_path(
+            storage_path,
+            self.settings.UPLOAD_DIR,
+        ):
+            logger.warning(
+                f"[CandidateFileRecall] 跳过上传目录外文件: {storage_path}"
+            )
+            return None
+
+        if not os.path.exists(storage_path):
             logger.warning(f"[CandidateFileRecall] 文件不存在: {storage_path}")
             return None
         

@@ -8,9 +8,17 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
+from sqlalchemy import select
 
 from app.api import files as files_api
 from app.config import Settings
+from app.database import get_db
+from app.main import app
+from app.models.file_asset import FileAsset
+from app.services.candidate_file_recall_service import CandidateFileRecallService
 from app.services.document_parser import create_parser
 
 
@@ -60,6 +68,23 @@ def test_upload_validation_uses_settings_allowed_file_types(monkeypatch):
     assert not files_api._is_allowed_file("main.ts")
 
 
+def test_settings_normalizes_and_deduplicates_allowed_file_types():
+    """Settings stores one canonical lowercase dotted form per extension."""
+    settings = Settings(
+        _env_file=None,
+        ALLOWED_FILE_TYPES=["PY", ".py", " .TS "],
+    )
+
+    assert settings.ALLOWED_FILE_TYPES == [".py", ".ts"]
+
+
+@pytest.mark.parametrize("extension", [".java", "py/../txt", ".", ""])
+def test_settings_rejects_malformed_or_parser_unsupported_extensions(extension):
+    """Settings cannot expose upload formats that the parser contract rejects."""
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, ALLOWED_FILE_TYPES=[extension])
+
+
 # ========================================
 # Text source parsing
 # ========================================
@@ -81,3 +106,301 @@ def test_source_files_are_accepted_and_parsed_as_text(
 
     assert result.success is True
     assert result.content == content
+
+
+# ========================================
+# Runtime upload policy API
+# ========================================
+@pytest.mark.asyncio
+async def test_upload_policy_returns_runtime_settings(monkeypatch):
+    """The frontend can discover the backend's active upload contract."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py", ".ts"],
+            MAX_FILE_SIZE_MB=7,
+        ),
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        response = await client.get("/api/files/upload-policy")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "allowed_extensions": [".py", ".ts"],
+        "max_file_size_mb": 7,
+    }
+
+
+# ========================================
+# Secure upload storage
+# ========================================
+@pytest.mark.parametrize(
+    "filename",
+    [
+        r"..\..\outside.py",
+        "../outside.py",
+        "/tmp/outside.py",
+        r"C:\outside.py",
+        "nested/file.py",
+        r"nested\file.py",
+        ".",
+        "..",
+    ],
+)
+def test_sanitize_upload_filename_rejects_paths(filename):
+    """Storage accepts a plain basename only, never a client-supplied path."""
+    with pytest.raises(HTTPException) as exc_info:
+        files_api._sanitize_upload_filename(filename)
+
+    assert exc_info.value.status_code == 400
+
+
+class _ObservedStreamingUpload:
+    """Expose read calls so the test can prove oversized streams stop early."""
+
+    filename = "large.py"
+    content_type = "text/x-python"
+
+    def __init__(self, chunks):
+        self._chunks = list(chunks)
+        self.read_sizes = []
+
+    async def read(self, size=-1):
+        self.read_sizes.append(size)
+        return self._chunks.pop(0) if self._chunks else b""
+
+
+@pytest.mark.asyncio
+async def test_store_upload_stops_immediately_and_cleans_temp_file_on_size_limit(
+    tmp_path,
+    monkeypatch,
+):
+    """Oversized streams stop after the first overflowing chunk and leave no temp file."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+        ),
+    )
+    upload = _ObservedStreamingUpload(
+        [
+            b"a" * files_api.UPLOAD_CHUNK_SIZE_BYTES,
+            b"b",
+            b"must-not-be-read",
+        ]
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await files_api._store_upload(upload, tmp_path)
+
+    assert exc_info.value.status_code == 413
+    assert upload.read_sizes == [
+        files_api.UPLOAD_CHUNK_SIZE_BYTES,
+        files_api.UPLOAD_CHUNK_SIZE_BYTES,
+    ]
+    assert list(tmp_path.iterdir()) == []
+
+
+async def _create_project(client: AsyncClient) -> str:
+    """Create an isolated project through the real API."""
+    response = await client.post("/api/projects", json={"name": "upload-contract"})
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_upload_api_rejects_traversal_filename(tmp_path, monkeypatch):
+    """The API rejects traversal before a file can escape the project directory."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(tmp_path),
+        ),
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        project_id = await _create_project(client)
+        response = await client.post(
+            f"/api/projects/{project_id}/files",
+            files={"file": ("../outside.py", b"print('blocked')\n", "text/x-python")},
+        )
+
+    assert response.status_code == 400
+    assert not (tmp_path / "outside.py").exists()
+
+
+@pytest.mark.asyncio
+async def test_upload_api_stores_normal_file_inside_project_directory(tmp_path, monkeypatch):
+    """A normal upload is persisted under its project directory and recorded."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(tmp_path),
+        ),
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        project_id = await _create_project(client)
+        response = await client.post(
+            f"/api/projects/{project_id}/files",
+            files={"file": ("main.py", b"print('stored')\n", "text/x-python")},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["file_name"] == "main.py"
+    assert (tmp_path / project_id / "main.py").read_bytes() == b"print('stored')\n"
+
+
+@pytest.mark.asyncio
+async def test_batch_upload_skips_invalid_files_and_stores_valid_file(tmp_path, monkeypatch):
+    """Batch uploads preserve partial success while applying secure storage rules."""
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(tmp_path),
+        ),
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        project_id = await _create_project(client)
+        response = await client.post(
+            f"/api/projects/{project_id}/files/batch",
+            files=[
+                ("files", ("../outside.py", b"print('blocked')\n", "text/x-python")),
+                ("files", ("large.py", b"x" * (1024 * 1024 + 1), "text/x-python")),
+                ("files", ("valid.py", b"print('stored')\n", "text/x-python")),
+            ],
+        )
+
+    assert response.status_code == 201
+    assert [item["file_name"] for item in response.json()] == ["valid.py"]
+    assert not (tmp_path / "outside.py").exists()
+    assert (tmp_path / project_id / "valid.py").read_bytes() == b"print('stored')\n"
+    assert list((tmp_path / project_id).glob("*.tmp")) == []
+
+
+@pytest.mark.asyncio
+async def test_delete_api_does_not_unlink_historical_storage_path_outside_upload_root(
+    tmp_path,
+    monkeypatch,
+):
+    """Deleting a legacy record never removes a physical file outside UPLOAD_DIR."""
+    upload_root = tmp_path / "uploads"
+    outside_path = tmp_path / "outside.py"
+    outside_path.write_bytes(b"must remain")
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(upload_root),
+        ),
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        project_id = await _create_project(client)
+        upload_response = await client.post(
+            f"/api/projects/{project_id}/files",
+            files={"file": ("legacy.py", b"print('legacy')\n", "text/x-python")},
+        )
+        file_id = upload_response.json()["id"]
+
+        override_get_db = app.dependency_overrides[get_db]
+        async for db in override_get_db():
+            result = await db.execute(select(FileAsset).where(FileAsset.id == file_id))
+            file_asset = result.scalar_one()
+            file_asset.storage_path = str(outside_path)
+            await db.commit()
+            break
+
+        delete_response = await client.delete(f"/api/files/{file_id}")
+
+    assert delete_response.status_code == 200
+    assert outside_path.read_bytes() == b"must remain"
+
+
+@pytest.mark.asyncio
+async def test_parse_api_rejects_historical_storage_path_outside_upload_root(
+    tmp_path,
+    monkeypatch,
+):
+    """Parsing a legacy record never reads a physical file outside UPLOAD_DIR."""
+    upload_root = tmp_path / "uploads"
+    outside_path = tmp_path / "outside.py"
+    outside_path.write_bytes(b"print('must not be parsed')\n")
+    monkeypatch.setattr(
+        files_api,
+        "settings",
+        SimpleNamespace(
+            ALLOWED_FILE_TYPES=[".py"],
+            MAX_FILE_SIZE_MB=1,
+            UPLOAD_DIR=str(upload_root),
+        ),
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        project_id = await _create_project(client)
+        upload_response = await client.post(
+            f"/api/projects/{project_id}/files",
+            files={"file": ("legacy.py", b"print('legacy')\n", "text/x-python")},
+        )
+        file_id = upload_response.json()["id"]
+
+        override_get_db = app.dependency_overrides[get_db]
+        async for db in override_get_db():
+            result = await db.execute(select(FileAsset).where(FileAsset.id == file_id))
+            file_asset = result.scalar_one()
+            file_asset.storage_path = str(outside_path)
+            await db.commit()
+            break
+
+        parse_response = await client.post(f"/api/files/{file_id}/parse")
+
+    assert parse_response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_candidate_recall_skips_storage_path_outside_upload_root(tmp_path):
+    """Candidate recall safely skips legacy records whose files escape UPLOAD_DIR."""
+    upload_root = tmp_path / "uploads"
+    outside_path = tmp_path / "outside.py"
+    outside_path.write_text("must not be recalled", encoding="utf-8")
+    service = CandidateFileRecallService(SimpleNamespace(), "project-id")
+    service.settings = SimpleNamespace(UPLOAD_DIR=str(upload_root))
+    file_asset = SimpleNamespace(storage_path=str(outside_path))
+
+    content = await service._read_file_content(file_asset)
+
+    assert content is None

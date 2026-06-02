@@ -12,6 +12,13 @@ from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, List, Tuple
 from dataclasses import dataclass
 
+from app.file_contract import (
+    DOCX_EXTENSIONS,
+    MARKDOWN_EXTENSIONS,
+    PDF_EXTENSIONS,
+    TEXT_SOURCE_EXTENSIONS,
+)
+
 # 尝试导入可选依赖
 try:
     import pypdf
@@ -36,20 +43,6 @@ try:
     HAS_MARKDOWN = True
 except ImportError:
     HAS_MARKDOWN = False
-
-
-# 文本源码统一复用安全文本读取逻辑
-TEXT_SOURCE_EXTENSIONS = [
-    ".txt",
-    ".py",
-    ".js",
-    ".ts",
-    ".tsx",
-    ".jsx",
-    ".json",
-    ".yaml",
-    ".yml",
-]
 
 
 @dataclass
@@ -148,7 +141,7 @@ class MarkdownParser(BaseParser):
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".md", ".markdown"]
+        return list(MARKDOWN_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         try:
@@ -224,7 +217,7 @@ class PdfParser(BaseParser):
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".pdf"]
+        return list(PDF_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         if not HAS_PYPDF:
@@ -273,7 +266,7 @@ class DocxParser(BaseParser):
     
     @property
     def supported_extensions(self) -> List[str]:
-        return [".docx"]
+        return list(DOCX_EXTENSIONS)
     
     def parse(self, file_path: str) -> ParseResult:
         if not HAS_DOCX:
