@@ -84,25 +84,41 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
   }, [policy]);
 
   // ========================================
+  // 验证文件大小
+  // ========================================
+  const isWithinSizeLimit = useCallback((file: File): boolean => {
+    if (!policy) return false;
+
+    return file.size <= policy.max_file_size_mb * 1024 * 1024;
+  }, [policy]);
+
+  // ========================================
   // 过滤文件列表
   // ========================================
   const filterFiles = useCallback(
-    (files: FileList | File[]): { valid: File[]; invalid: File[] } => {
+    (files: FileList | File[]): { valid: File[]; invalidTypes: File[]; oversized: File[] } => {
       const fileArray = Array.from(files);
       const valid: File[] = [];
-      const invalid: File[] = [];
+      const invalidTypes: File[] = [];
+      const oversized: File[] = [];
       
       fileArray.forEach((file) => {
-        if (isAllowedFile(file)) {
-          valid.push(file);
-        } else {
-          invalid.push(file);
+        if (!isAllowedFile(file)) {
+          invalidTypes.push(file);
+          return;
         }
+
+        if (!isWithinSizeLimit(file)) {
+          oversized.push(file);
+          return;
+        }
+
+        valid.push(file);
       });
       
-      return { valid, invalid };
+      return { valid, invalidTypes, oversized };
     },
-    [isAllowedFile]
+    [isAllowedFile, isWithinSizeLimit]
   );
 
   // ========================================
@@ -115,15 +131,21 @@ export function FileUpload({ projectId, onUploadSuccess, onUploadError }: FileUp
         return;
       }
 
-      const { valid, invalid } = filterFiles(files);
+      const { valid, invalidTypes, oversized } = filterFiles(files);
+      const validationErrors: string[] = [];
       
-      // 如果有无效文件，显示错误
-      if (invalid.length > 0) {
-        const invalidNames = invalid.map((f) => f.name).join(", ");
-        setError(`不支持的文件类型: ${invalidNames}。仅支持: ${policy.allowed_extensions.join(", ")}`);
-      } else {
-        setError(null);
+      // 汇总类型和大小错误，让批量选择中的每类问题都可见。
+      if (invalidTypes.length > 0) {
+        const invalidNames = invalidTypes.map((file) => file.name).join(", ");
+        validationErrors.push(`不支持的文件类型: ${invalidNames}。仅支持: ${policy.allowed_extensions.join(", ")}`);
       }
+
+      if (oversized.length > 0) {
+        const oversizedNames = oversized.map((file) => file.name).join(", ");
+        validationErrors.push(`文件大小超过限制: ${oversizedNames}。单个文件最大允许: ${policy.max_file_size_mb} MB`);
+      }
+
+      setError(validationErrors.length > 0 ? validationErrors.join("；") : null);
       
       // 添加有效文件到选中列表
       if (valid.length > 0) {

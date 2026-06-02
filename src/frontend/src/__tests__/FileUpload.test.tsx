@@ -2,7 +2,7 @@
 // FileUpload runtime policy tests
 // ========================================
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FileUpload } from "@/components/FileUpload";
 import { getFileUploadPolicy } from "@/lib/api";
 import type { FileUploadPolicy } from "@/types";
@@ -80,5 +80,27 @@ describe("FileUpload runtime policy", () => {
     expect(
       screen.getByText("无法加载上传规则：policy unavailable。请刷新页面后重试。")
     ).toBeInTheDocument();
+  });
+
+  it("rejects files larger than the resolved backend policy limit", async () => {
+    mockedGetFileUploadPolicy.mockResolvedValueOnce(uploadPolicy);
+
+    const { container } = render(<FileUpload projectId="project-1" />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const oversizedFile = new File(["x"], "large.md", { type: "text/markdown" });
+    Object.defineProperty(oversizedFile, "size", {
+      value: uploadPolicy.max_file_size_mb * 1024 * 1024 + 1,
+    });
+
+    await waitFor(() => {
+      expect(input).toBeEnabled();
+    });
+
+    fireEvent.change(input, { target: { files: [oversizedFile] } });
+
+    expect(
+      screen.getByText("文件大小超过限制: large.md。单个文件最大允许: 7 MB")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "上传文件 (1)" })).not.toBeInTheDocument();
   });
 });
