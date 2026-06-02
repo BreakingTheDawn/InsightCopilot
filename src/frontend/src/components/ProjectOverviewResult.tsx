@@ -268,6 +268,7 @@ export function ProjectOverviewResult({
             {onClose && (
               <button
                 onClick={onClose}
+                aria-label="关闭"
                 className="p-2 text-gray-400 hover:text-gray-600 hover:bg-white rounded-lg transition-colors"
               >
                 <svg

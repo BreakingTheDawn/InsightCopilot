@@ -340,7 +340,7 @@ export function AgentRunStatus({
             />
           </div>
           {/* 内联样式定义动画 */}
-          <style jsx>{`
+          <style>{`
             @keyframes indeterminate {
               0% {
                 transform: translateX(-100%);

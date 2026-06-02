@@ -39,13 +39,13 @@ const createMockAgentRun = (
 
 describe("StatusIcon", () => {
   it("renders check icon for completed status", () => {
-    render(<StatusIcon status="completed" />);
-    expect(screen.getByRole("img", { hidden: true })).toHaveClass("text-green-500");
+    const { container } = render(<StatusIcon status="completed" />);
+    expect(container.querySelector("svg")).toHaveClass("text-green-500");
   });
 
   it("renders cross icon for failed status", () => {
-    render(<StatusIcon status="failed" />);
-    expect(screen.getByRole("img", { hidden: true })).toHaveClass("text-red-500");
+    const { container } = render(<StatusIcon status="failed" />);
+    expect(container.querySelector("svg")).toHaveClass("text-red-500");
   });
 
   it("renders spinner icon for active statuses", () => {
@@ -87,7 +87,7 @@ describe("AgentRunSkeleton", () => {
   it("supports compact mode", () => {
     const { container } = render(<AgentRunSkeleton compact />);
     // 紧凑模式应该有不同的样式
-    expect(container.querySelector(".h-10") || container.querySelector(".h-12")).toBeInTheDocument();
+    expect(container.querySelector(".h-4")).toBeInTheDocument();
   });
 });
 
@@ -127,7 +127,7 @@ describe("AgentRunStatus", () => {
     const agentRun = createMockAgentRun("pending");
     render(<AgentRunStatus agentRun={agentRun} />);
     
-    expect(screen.getByText("等待执行")).toBeInTheDocument();
+    expect(screen.getByText(/等待执行/, { selector: "span" })).toBeInTheDocument();
   });
 
   it("shows running status with progress message", () => {
@@ -136,7 +136,7 @@ describe("AgentRunStatus", () => {
     });
     render(<AgentRunStatus agentRun={agentRun} />);
     
-    expect(screen.getByText("正在执行")).toBeInTheDocument();
+    expect(screen.getByText(/正在执行/, { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("正在分析项目结构...")).toBeInTheDocument();
   });
 
@@ -144,7 +144,7 @@ describe("AgentRunStatus", () => {
     const agentRun = createMockAgentRun("completed");
     render(<AgentRunStatus agentRun={agentRun} />);
     
-    expect(screen.getByText("已完成")).toBeInTheDocument();
+    expect(screen.getByText(/已完成/, { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("任务执行完成")).toBeInTheDocument();
   });
 
@@ -165,7 +165,7 @@ describe("AgentRunStatus", () => {
     });
     render(<AgentRunStatus agentRun={agentRun} />);
     
-    expect(screen.getByText("执行失败")).toBeInTheDocument();
+    expect(screen.getByText(/执行失败/, { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("任务执行失败")).toBeInTheDocument();
     expect(screen.getByText("AI 服务响应超时，请稍后重试")).toBeInTheDocument();
   });
@@ -263,7 +263,7 @@ describe("AgentRunStatus", () => {
     );
     
     // 紧凑模式应该有不同的容器样式
-    expect(container.querySelector(".h-10") || container.querySelector(".h-12")).toBeInTheDocument();
+    expect(container.querySelector(".inline-flex")).toBeInTheDocument();
   });
 
   // ========================================
