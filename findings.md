@@ -50,7 +50,7 @@
 ## Verified Stabilization Results
 - Frontend: Lint, TypeScript type-check, and production build pass.
 - Frontend Jest harness is active: `67 passed`.
-- Backend: `253 passed, 1 warning`.
+- Backend: `255 passed, 1 warning`.
 - Configuration probe loads JSON-array CORS origins, async SQLite URL, and source-file extensions.
 - `next` upgraded from `16.2.4` to `16.2.7`, removing high-risk audit findings.
 
@@ -62,7 +62,7 @@
 - Overview and question-roadmap services serialize frontend-compatible output contracts.
 - Upload routes reject path-bearing filenames and verify resolved storage containment.
 - Upload routes enforce size limits while streaming into temporary files and clean up rejected uploads.
-- Upload routes atomically reserve same-name targets and clean finalized files after database commit failures.
+- Upload routes atomically reserve same-name targets and clean finalized files after request-level storage or database failures.
 - Backend settings validation rejects parser-incompatible extensions.
 - `GET /api/files/upload-policy` is the frontend runtime source of truth for file selection and hints.
 - Frontend file selection rejects oversized files before submit while backend streaming limits remain authoritative.

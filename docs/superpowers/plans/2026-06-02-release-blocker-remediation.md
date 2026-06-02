@@ -327,7 +327,8 @@ Ensure only `.env.example` is tracked among secret-pattern filenames.
 - [x] **Step 4: Clean finalized files when single or batch database commits fail**
 - [x] **Step 5: Run focused and full backend verification**
 - [x] **Step 6: Reject oversized files during frontend selection**
-- [x] **Step 7: Commit**
+- [x] **Step 7: Clean finalized files after request-level storage or database failures**
+- [x] **Step 8: Commit**
 
 ```powershell
 git add README.md findings.md progress.md task_plan.md docs

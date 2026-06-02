@@ -157,7 +157,7 @@ Now inspect the current codebase and propose a minimal implementation plan befor
 - 运行时上传规则接口
 - 文件保存逻辑
 - 文件名路径隔离和分块大小限制
-- 同名目标路径原子占用和提交失败清理
+- 同名目标路径原子占用和请求级异常清理
 - 前端按运行时规则过滤超限文件
 - FileAsset 数据模型
 - Markdown / TXT / PDF / DOCX 解析

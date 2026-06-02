@@ -126,7 +126,7 @@ cp .env.example .env
 - 源码文件按文本解析，可用于候选文件召回和调用链上下文组装
 - 前端通过 `GET /api/files/upload-policy` 动态加载后端上传规则，规则不可用或文件超限时禁止进入待上传列表
 - 后端按块写入上传内容，并拒绝路径片段、越界路径和超限文件
-- 后端原子占用同名文件目标路径，并在数据库提交失败时清理孤立落盘文件
+- 后端原子占用同名文件目标路径，并在请求级存储或数据库异常时清理孤立落盘文件
 
 ## 当前实现边界
 
@@ -145,7 +145,7 @@ frontend: npx tsc --noEmit   PASS
 frontend: npm run build      PASS
 frontend: npm test -- --runInBand
                             67 passed
-backend:  pytest tests -q    253 passed, 1 warning
+backend:  pytest tests -q    255 passed, 1 warning
 ```
 
 依赖审计仍有 2 个来自 Next.js 内置 PostCSS 的中风险项，详见 [技术债务记录](docs/技术债务记录.md)。

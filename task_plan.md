@@ -56,7 +56,7 @@ Restore a reproducible development baseline, fix the known build and integration
 ### Phase 7: Resolve Final Review Release Blockers
 - Status: complete
 - Harden upload path handling and stream file-size enforcement.
-- Reserve same-name upload targets atomically and clean finalized files after database commit failures.
+- Reserve same-name upload targets atomically and clean finalized files after request-level storage or database failures.
 - Make the backend upload policy the frontend runtime source of truth.
 - Reject oversized files during frontend selection while keeping backend streaming limits authoritative.
 - Align overview and question-roadmap Agent output with frontend validators.

@@ -68,7 +68,7 @@ npm audit: 2 moderate findings remain; both are Next.js internal PostCSS finding
 ### Current
 - Completed final-review release-blocker remediation.
 - Hardened upload path handling, containment checks, and bounded streaming writes.
-- Added atomic same-name target reservation and finalized-file cleanup for database commit failures.
+- Added atomic same-name target reservation and request-level finalized-file cleanup for storage or database failures.
 - Added frontend selection-stage size filtering from the runtime upload policy.
 - Added the runtime upload-policy endpoint and frontend policy loading.
 - Aligned overview and question-roadmap serialized output contracts.
@@ -82,7 +82,7 @@ frontend npx tsc --noEmit: PASS
 frontend npm run build: PASS (Next.js 16.2.7)
 frontend npm test -- --runInBand: 67 passed
 frontend npm audit --audit-level=high: PASS
-backend pytest tests -q: 253 passed, 1 warning
+backend pytest tests -q: 255 passed, 1 warning
 config probe: PASS
 git diff --check: PASS
 ```
