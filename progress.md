@@ -66,7 +66,7 @@ npm audit: 2 moderate findings remain; both are Next.js internal PostCSS finding
 ```
 
 ### Current
-- Stabilization work is complete and ready to publish.
+- Final review reopened stabilization. The approved remediation design is recorded in `docs/superpowers/specs/2026-06-02-release-blocker-remediation-design.md`.
 
 ### Final Verification
 ```text
