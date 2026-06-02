@@ -17,18 +17,20 @@
 - `src/frontend/*.tsbuildinfo`
 - `/.worktrees/`
 
-## Known Frontend Blockers
-- `CallChainResult.tsx` contains malformed JSX and blocks `npm run build`.
-- `Pagination.tsx` calls a hook after an early return.
-- `ProjectMetrics.tsx` synchronously updates state inside an effect.
-- The analysis route is not discoverable through normal navigation.
+## Resolved Frontend Blockers
+- Closed malformed JSX sections in `CallChainResult.tsx`.
+- Moved pagination hooks ahead of conditional returns.
+- Removed synchronous effect-driven pagination refreshes in `ProjectMetrics.tsx`.
+- Corrected `CitationItem` field usage in risk-handover Markdown export.
+- Cleared all frontend Lint warnings and TypeScript errors.
 
-## Known Cross-Layer Drift
-- `.env.example` uses a synchronous SQLite URL while the backend creates an async engine.
-- `.env.example` documents comma-separated CORS origins while settings parsing expects a list representation.
-- `.env.example` advertises source-file uploads, but the upload API currently accepts only document formats.
-- The frontend exposes `basic_module_summary`, but the backend Agent type mapping does not register it.
-- Low-health warning task constants are duplicated and inconsistent.
+## Resolved Cross-Layer Drift
+- `.env.example` now uses an async SQLite URL and JSON-array CORS syntax.
+- Upload validation, text parsing, frontend file selection, and documentation share the source-file extension set.
+- Frontend Agent routing uses an explicit route map.
+- `basic_module_summary` is visibly unavailable until a backend executor exists.
+- Low-health warning task constants are centralized.
+- Overview and roadmap services emit the frontend-consumed `health_warning` field.
 
 ## Backend Test Baseline
 - Fresh backend suite result before stabilization: `16 failed, 201 passed, 1 warning`.
@@ -36,6 +38,23 @@
 - Confirmed implementation risk: risk-handover enum values are not normalized when LLM JSON contains invalid strings.
 - Question classification has overlapping keyword behavior that requires an explicit regression decision.
 
+## Isolated Workspace Baseline
+- The execution worktree reuses the ignored root dependency directories through junctions.
+- Frontend lint reproduces the expected baseline: `3 errors, 10 warnings`.
+- Backend collection succeeds: `217 tests collected`.
+
 ## Documentation Drift
 - The old root planning files described the question-roadmap implementation as incomplete even though most code exists.
 - The technical-debt document understates the implemented candidate-file recall and long-context assembly in call-chain analysis.
+
+## Verified Stabilization Results
+- Frontend: Lint, TypeScript type-check, and production build pass.
+- Backend: `227 passed, 1 warning`.
+- Configuration probe loads JSON-array CORS origins, async SQLite URL, and source-file extensions.
+- `next` upgraded from `16.2.4` to `16.2.7`, removing high-risk audit findings.
+
+## Residual Risks
+- `npm audit` reports 2 moderate findings from Next.js internal PostCSS. The offered `--force` fix would downgrade Next.js to `9.3.3`, so it was not applied.
+- Backend tests still report one `datetime.utcnow()` deprecation warning.
+- The analysis route remains undiscoverable from normal navigation.
+- Frontend unit-test files exist, but `package.json` does not currently define a runnable test script or include the documented Jest dependencies.

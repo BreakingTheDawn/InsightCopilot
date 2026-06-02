@@ -30,3 +30,50 @@ visibility: PUBLIC
 ### Planning Artifacts
 - `docs/superpowers/specs/2026-06-01-insightcopilot-stabilization-design.md`
 - `docs/superpowers/plans/2026-06-01-insightcopilot-stabilization.md`
+
+### Isolated Execution Workspace
+- Created worktree `E:\jianzhi\InsightCopilot\.worktrees\stabilize-insightcopilot`.
+- Reused ignored local dependencies through directory junctions:
+  - `src/frontend/node_modules`
+  - `src/backend/venv`
+- Started the first subagent wave for JSX, blocking lint, source upload, stale backend tests, Agent warning output, and backend robustness.
+
+### Isolated Baseline Verification
+```text
+frontend npm run lint: 3 errors, 10 warnings
+backend pytest --collect-only: 217 tests collected
+```
+
+## 2026-06-02
+
+### Completed
+- Integrated JSX, blocking Lint, source-upload, API-test, Agent-warning, backend robustness, and Agent-route fixes.
+- Cleared frontend Citation type drift and remaining Lint warnings locally after the cleanup subagent hit its usage limit.
+- Replaced the frontend dependency junction with an isolated `npm ci` installation so Turbopack could build inside the worktree.
+- Upgraded Next.js from `16.2.4` to `16.2.7`.
+- Ran non-breaking `npm audit fix`, which upgraded the vulnerable indirect `brace-expansion` package.
+- Synchronized README, QA, TDD, execution-order, and technical-debt documentation.
+
+### Verification Evidence
+```text
+frontend npm run lint: PASS
+frontend npx tsc --noEmit: PASS
+frontend npm run build: PASS
+backend pytest tests -q: 227 passed, 1 warning
+config probe: PASS
+npm audit: 2 moderate findings remain; both are Next.js internal PostCSS findings
+```
+
+### Current
+- Stabilization work is complete and ready to publish.
+
+### Final Verification
+```text
+frontend npm run lint: PASS
+frontend npx tsc --noEmit: PASS
+frontend npm run build: PASS (Next.js 16.2.7)
+frontend npm audit --audit-level=high: PASS
+backend pytest tests -q: 227 passed, 1 warning
+config probe: PASS
+git diff --check: PASS
+```

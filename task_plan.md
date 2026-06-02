@@ -27,28 +27,28 @@ Restore a reproducible development baseline, fix the known build and integration
 - Identify disjoint write scopes suitable for subagents.
 
 ### Phase 3: Restore Frontend Build and Lint Baseline
-- Status: in_progress
+- Status: complete
 - Fix the `CallChainResult.tsx` JSX structure error.
 - Fix unconditional hook ordering in `Pagination.tsx`.
 - Fix effect-driven state updates in `ProjectMetrics.tsx`.
 - Run frontend lint and build checks.
 
 ### Phase 4: Restore Cross-Layer Configuration and Agent Consistency
-- Status: pending
+- Status: complete
 - Align upload validation with configured source-file support.
 - Make `.env.example` directly usable by the backend settings parser.
 - Resolve frontend and backend Agent type drift.
 - Align low-health warning task coverage.
 
 ### Phase 5: Repair Backend Test Baseline
-- Status: pending
+- Status: complete
 - Correct stale dependency overrides and stale route patches.
 - Separate real implementation defects from outdated test expectations.
 - Fix confirmed robustness defects with regression tests.
 - Run the backend test suite.
 
 ### Phase 6: Synchronize Documentation and Verify
-- Status: pending
+- Status: complete
 - Update stale technical-debt and planning references.
 - Run final frontend and backend verification.
 - Review Git diff and publish verified stabilization commits.
@@ -57,6 +57,9 @@ Restore a reproducible development baseline, fix the known build and integration
 | Error | Attempt | Resolution |
 |-------|---------|------------|
 | Backup safety guard rejected `E:\jianzhi\InsightCopilot-git-backups` | 1 | The string-prefix guard was intentionally conservative. Switched to `E:\jianzhi\.codex-backups\InsightCopilot` and moved only the nested frontend `.git` directory. |
+| Worktree safety guard rejected a valid local worktree path | 1 | Corrected the PowerShell directory-separator construction before creating the worktree. |
+| `Remove-Item` failed to delete the frontend dependency junction | 1 | Verified the junction target and removed only the junction object with `[System.IO.Directory]::Delete()`. |
+| Dependency commit used root-relative paths from the frontend directory | 1 | Re-ran `git add` with frontend-relative paths; no files were staged by the failed command. |
 
 ## Decisions
 - Use one root Git repository for the full stack.
