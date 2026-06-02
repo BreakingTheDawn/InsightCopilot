@@ -54,7 +54,7 @@ Restore a reproducible development baseline, fix the known build and integration
 - Review Git diff and publish verified stabilization commits.
 
 ### Phase 7: Resolve Final Review Release Blockers
-- Status: in progress
+- Status: complete
 - Harden upload path handling and stream file-size enforcement.
 - Make the backend upload policy the frontend runtime source of truth.
 - Align overview and question-roadmap Agent output with frontend validators.

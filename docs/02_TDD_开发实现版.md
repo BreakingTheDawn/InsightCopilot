@@ -451,6 +451,9 @@ DELETE /api/projects/{project_id}
 ## 4.6.2 File API
 
 ```text
+GET /api/files/upload-policy
+获取后端运行时上传规则
+
 POST /api/projects/{project_id}/files
 上传文件
 
@@ -466,6 +469,8 @@ POST /api/files/{file_id}/index
 DELETE /api/files/{file_id}
 删除文件
 ```
+
+上传规则由后端统一维护。前端加载规则成功前保持文件选择禁用；后端拒绝含路径片段的文件名，并使用有上限的分块写入避免超限文件完整进入内存。
 
 ---
 

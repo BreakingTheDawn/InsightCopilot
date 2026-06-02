@@ -154,7 +154,9 @@ Now inspect the current codebase and propose a minimal implementation plan befor
 任务：
 
 - 文件上传接口
+- 运行时上传规则接口
 - 文件保存逻辑
+- 文件名路径隔离和分块大小限制
 - FileAsset 数据模型
 - Markdown / TXT / PDF / DOCX 解析
 - 文档切片

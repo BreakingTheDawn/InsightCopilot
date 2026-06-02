@@ -49,17 +49,20 @@
 
 ## Verified Stabilization Results
 - Frontend: Lint, TypeScript type-check, and production build pass.
-- Backend: `227 passed, 1 warning`.
+- Frontend Jest harness is active: `66 passed`.
+- Backend: `249 passed, 1 warning`.
 - Configuration probe loads JSON-array CORS origins, async SQLite URL, and source-file extensions.
 - `next` upgraded from `16.2.4` to `16.2.7`, removing high-risk audit findings.
 
 ## Residual Risks
 - `npm audit` reports 2 moderate findings from Next.js internal PostCSS. The offered `--force` fix would downgrade Next.js to `9.3.3`, so it was not applied.
 - Backend tests still report one `datetime.utcnow()` deprecation warning.
-- Frontend unit-test files exist, but `package.json` does not currently define a runnable test script or include the documented Jest dependencies.
 
-## Final Review Release Blockers
-- Backend overview and question-roadmap dictionaries do not match the frontend runtime validators.
-- Upload routes trust client-controlled filenames when constructing storage paths.
-- Upload routes apply the size limit only after reading the full file into memory.
-- Backend upload configuration, parser support, and frontend upload hints can drift independently.
+## Resolved Final Review Release Blockers
+- Overview and question-roadmap services serialize frontend-compatible output contracts.
+- Upload routes reject path-bearing filenames and verify resolved storage containment.
+- Upload routes enforce size limits while streaming into temporary files and clean up rejected uploads.
+- Backend settings validation rejects parser-incompatible extensions.
+- `GET /api/files/upload-policy` is the frontend runtime source of truth for file selection and hints.
+- Frontend Jest verification is runnable and covers upload-policy loading plus Agent polling behavior.
+- `useAgentRun` stores the active task ID in a ref so the immediate first poll sees newly created runs; exponential polling now starts at the configured first interval.

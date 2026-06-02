@@ -66,15 +66,21 @@ npm audit: 2 moderate findings remain; both are Next.js internal PostCSS finding
 ```
 
 ### Current
-- Final review reopened stabilization. The approved remediation design is recorded in `docs/superpowers/specs/2026-06-02-release-blocker-remediation-design.md`.
+- Completed final-review release-blocker remediation.
+- Hardened upload path handling, containment checks, and bounded streaming writes.
+- Added the runtime upload-policy endpoint and frontend policy loading.
+- Aligned overview and question-roadmap serialized output contracts.
+- Activated the frontend Jest harness and repaired the `useAgentRun` immediate-poll stale ID defect.
+- Updated QA, TDD, execution-order, technical-debt, README, and planning documentation.
 
 ### Final Verification
 ```text
 frontend npm run lint: PASS
 frontend npx tsc --noEmit: PASS
 frontend npm run build: PASS (Next.js 16.2.7)
+frontend npm test -- --runInBand: 66 passed
 frontend npm audit --audit-level=high: PASS
-backend pytest tests -q: 227 passed, 1 warning
+backend pytest tests -q: 249 passed, 1 warning
 config probe: PASS
 git diff --check: PASS
 ```
